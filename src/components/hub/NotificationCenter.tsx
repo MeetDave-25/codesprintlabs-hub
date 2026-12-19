@@ -90,9 +90,12 @@ export function NotificationCenter() {
     [onMessage, me.id, isActiveChannel, dismiss],
   );
 
-  // Unread count in the browser tab, like Slack.
+  // Unread count in the browser tab, and as a badge on the installed app's icon.
   useEffect(() => {
     document.title = unread.size ? `(${unread.size}) ${BASE_TITLE}` : BASE_TITLE;
+    const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    if (unread.size) nav.setAppBadge?.(unread.size).catch(() => {});
+    else nav.clearAppBadge?.().catch(() => {});
   }, [unread]);
 
   // A tapped push notification asks the open hub to go to that conversation.

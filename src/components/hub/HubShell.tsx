@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell } from "lucide-react";
+import { Bell, WifiOff } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/brand/Logo";
@@ -9,6 +9,8 @@ import { api } from "@/lib/api-client";
 import type { Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { HubProvider, useHub } from "./HubContext";
+import { useOnline } from "@/lib/install";
+import { InstallSheet } from "./InstallApp";
 import { MobileNav } from "./MobileNav";
 import { NotificationCenter } from "./NotificationCenter";
 import { NotificationsSheet } from "./NotificationSettings";
@@ -16,7 +18,7 @@ import { PendingScreen } from "./PendingScreen";
 import { MenuSheet, NewChannelSheet, NewDmSheet, ProfileSheet } from "./sheets";
 import { Sidebar } from "./Sidebar";
 
-export type SheetName = "channel" | "dm" | "profile" | "menu" | "notifications";
+export type SheetName = "channel" | "dm" | "profile" | "menu" | "notifications" | "install";
 
 /** Loads the signed-in user, gates on approval, then renders the workspace. */
 export function HubShell({ children }: { children: React.ReactNode }) {
@@ -49,6 +51,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const pathname = usePathname();
   const { me } = useHub();
+  const online = useOnline();
   // Conversations get the full screen on mobile (their own header + composer).
   const inConversation = pathname.startsWith("/hub/c/");
 
@@ -74,6 +77,12 @@ function Workspace({ children }: { children: React.ReactNode }) {
           </header>
         )}
 
+        {!online && (
+          <div className="flex shrink-0 items-center justify-center gap-2 bg-ink px-4 py-2 text-xs font-medium text-cream" role="status">
+            <WifiOff size={14} className="text-lime" /> You&apos;re offline. Reconnecting when your internet is back…
+          </div>
+        )}
+
         <main
           className={cn(
             "dot-grid min-h-0 flex-1",
@@ -91,6 +100,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
       {sheet === "profile" && <ProfileSheet onClose={() => setSheet(null)} />}
       {sheet === "menu" && <MenuSheet onClose={() => setSheet(null)} openSheet={setSheet} />}
       {sheet === "notifications" && <NotificationsSheet onClose={() => setSheet(null)} />}
+      {sheet === "install" && <InstallSheet onClose={() => setSheet(null)} />}
       <NotificationCenter />
     </div>
   );

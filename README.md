@@ -58,6 +58,15 @@ Everyone turns notifications on from the 🔔 bell (or the card on Home) and pic
 
 Push needs a VAPID key pair in `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (make one with `npx web-push generate-vapid-keys`). Without them, the in-hub pop-ups still work and push is switched off.
 
+## Installable app (PWA)
+
+The hub installs like a native app on Android, iPhone, Windows, and Mac:
+
+- **Install:** an *Install the app* button (Home card, phone menu, desktop sidebar) on Chrome/Edge/Android. On iPhone it shows the *Share → Add to Home Screen* steps.
+- **Offline:** `public/sw.js` serves `public/offline.html` when there's no connection, and caches the hashed build files so repeat loads are instant. API calls and the live stream are never cached. Inside the hub, an "offline" bar shows while the connection is down.
+- **Icon badge:** unread count on the installed app's icon. Long-press the icon for shortcuts to Report, Chat, and Tasks (`app/manifest.ts`).
+- `next.config.ts` sends security headers and serves `sw.js` uncached, so updates reach everyone. When `sw.js` changes, bump `CACHE` in it.
+
 ## Roles
 
 | | Intern | Mentor | Admin |

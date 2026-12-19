@@ -9,6 +9,7 @@ import { api } from "@/lib/api-client";
 import { NAV } from "@/lib/nav";
 import type { Profile } from "@/lib/types";
 import { logout } from "./actions";
+import { InstallMenuRow } from "./InstallApp";
 import { useHub } from "./HubContext";
 import type { SheetName } from "./HubShell";
 
@@ -169,6 +170,8 @@ export function MenuSheet({ onClose, openSheet }: { onClose: () => void; openShe
         </span>
         <ChevronRight size={18} className="text-cream/50" />
       </button>
+
+      <InstallMenuRow className="mt-4" onShowSteps={() => openSheet("install")} />
 
       <button onClick={() => openSheet("notifications")} className="mt-4 flex min-h-14 w-full items-center gap-3 rounded-3xl border border-line px-4 text-left hover:bg-cream-2">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-lime"><Bell size={18} /></span>

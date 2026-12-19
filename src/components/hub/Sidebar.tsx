@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui";
 import { isActive, NAV } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { ChannelList } from "./ChannelList";
+import { InstallSidebarButton } from "./InstallApp";
 import { useHub } from "./HubContext";
 import type { SheetName } from "./HubShell";
 
@@ -46,6 +47,7 @@ export function Sidebar({ openSheet }: { openSheet: (s: SheetName) => void }) {
         <ChannelList variant="dark" onNewChannel={() => openSheet("channel")} onNewDm={() => openSheet("dm")} />
       </nav>
 
+      <InstallSidebarButton />
       <div className="m-3 flex items-center gap-2">
         <button onClick={() => openSheet("profile")} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl bg-white/5 p-3 text-left transition hover:bg-white/10">
           <Avatar profile={me} size={36} />

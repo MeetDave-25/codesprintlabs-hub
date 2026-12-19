@@ -4,6 +4,7 @@ import { ArrowUpRight, Check, Flame, Hash, KanbanSquare } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
+import { InstallCard } from "@/components/hub/InstallApp";
 import { EnableNotificationsCard } from "@/components/hub/NotificationSettings";
 import { PriorityBadge, Spinner, STATUS_META } from "@/components/ui";
 import { api } from "@/lib/api-client";
@@ -56,6 +57,7 @@ export default function HomePage() {
       </div>
 
       <EnableNotificationsCard />
+      <InstallCard />
 
 
       <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
