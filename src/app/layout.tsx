@@ -1,18 +1,30 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Inter, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+const instrument = Instrument_Serif({
+  variable: "--font-instrument",
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+});
 
 export const metadata: Metadata = {
-  title: "CodeSprintLabs Hub",
-  description: "Daily reports, tasks and team chat for CodeSprintLabs interns",
+  title: "Intern Hub · CodeSprint Labs",
+  description: "Daily reports, tasks and team chat for CodeSprint Labs interns and mentors.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#f4f2eb",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${inter.variable} ${instrument.variable} h-full antialiased`}>
       <body className="h-full">{children}</body>
     </html>
   );

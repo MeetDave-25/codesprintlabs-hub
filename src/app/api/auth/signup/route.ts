@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
-import { body, handle, HttpError, setSessionCookie, str } from "@/lib/auth";
-import { db, USER_COLUMNS } from "@/lib/db";
+import { body, handle, HttpError, setSessionCookie, str } from "@/lib/server/auth";
+import { db, USER_COLUMNS } from "@/lib/server/db";
 import type { Profile } from "@/lib/types";
 
 const COLORS = ["#6a45f5", "#ec4899", "#14b8a6", "#f59e0b", "#8b5cf6", "#ef4444", "#0ea5e9", "#22c55e"];

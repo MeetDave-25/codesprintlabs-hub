@@ -1,35 +1,20 @@
 "use client";
 
+import { ArrowLeft, Hash, Megaphone } from "lucide-react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useHub } from "@/components/HubContext";
-import { Avatar, RoleBadge, Spinner } from "@/components/ui";
-import { api } from "@/lib/client-api";
+import { Composer } from "@/components/chat/Composer";
+import { MessageItem } from "@/components/chat/MessageItem";
+import { useHub } from "@/components/hub/HubContext";
+import { Avatar, Spinner } from "@/components/ui";
+import { api } from "@/lib/api-client";
 import type { Message } from "@/lib/types";
-import { cn, dayLabel, formatTime, localDate } from "@/lib/utils";
+import { dayLabel, localDate } from "@/lib/utils";
 
-const URL_RE = /(https?:\/\/[^\s]+)/g;
-
-function RichText({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(URL_RE).map((part, i) =>
-        i % 2 === 1 ? (
-          <a key={i} href={part} target="_blank" rel="noreferrer noopener" className="text-brand-600 underline break-all">
-            {part}
-          </a>
-        ) : (
-          <Fragment key={i}>{part}</Fragment>
-        ),
-      )}
-    </>
-  );
-}
-
-export default function ChannelPage() {
+export default function ConversationPage() {
   const { id } = useParams<{ id: string }>();
-  const hub = useHub();
-  const { channels, setActiveChannel, onMessage, me, profileMap, channelLabel, dmPartner, isAdmin, isStaff } = hub;
+  const { channels, setActiveChannel, onMessage, me, profileMap, channelLabel, dmPartner, isAdmin, isStaff } = useHub();
   const channel = channels.find((c) => c.id === id);
 
   const [messages, setMessages] = useState<Message[] | null>(null);
@@ -38,17 +23,16 @@ export default function ChannelPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const keepOffset = useRef<number | null>(null);
 
-  // Mark channel active (clears unread) while it's open.
   useEffect(() => {
     setActiveChannel(id);
     return () => setActiveChannel(null);
   }, [id, setActiveChannel]);
 
-  // Initial load.
   useEffect(() => {
     let cancelled = false;
     stickToBottom.current = true;
@@ -86,7 +70,7 @@ export default function ChannelPage() {
     [id, onMessage],
   );
 
-  // Scroll handling: stay pinned to the bottom unless the user scrolled up.
+  // Stay pinned to the newest message unless the user scrolled up.
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -131,143 +115,120 @@ export default function ChannelPage() {
   }
 
   async function saveEdit() {
-    if (!editing) return;
-    const text = editing.body.trim();
-    if (!text) return;
-    const { message } = await api<{ message: Message }>(`/api/messages/${editing.id}`, { method: "PATCH", body: { body: text } });
+    if (!editing?.body.trim()) return;
+    const { message } = await api<{ message: Message }>(`/api/messages/${editing.id}`, { method: "PATCH", body: { body: editing.body.trim() } });
     setMessages((prev) => prev?.map((x) => (x.id === message.id ? message : x)) ?? prev);
     setEditing(null);
+    setSelected(null);
   }
 
   async function remove(m: Message) {
     if (!confirm("Delete this message?")) return;
     await api(`/api/messages/${m.id}`, { method: "DELETE" });
     setMessages((prev) => prev?.filter((x) => x.id !== m.id) ?? prev);
+    setSelected(null);
   }
 
-  if (error) return <div className="p-8 text-sm text-red-600">{error}</div>;
+  if (error) return <div className="p-8 text-sm text-red-700">{error}</div>;
   if (!channel || !messages) return <Spinner />;
 
   const partner = channel.is_dm ? dmPartner(channel) : undefined;
   const readOnly = channel.name === "announcements" && !isStaff;
+  const ChannelIcon = channel.name === "announcements" ? Megaphone : Hash;
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center gap-3 border-b border-zinc-200 px-5 py-3">
-        {partner && <Avatar profile={partner} size={32} />}
-        <div className="min-w-0">
-          <h1 className="truncate font-bold text-zinc-900">{channelLabel(channel)}</h1>
-          <p className="truncate text-xs text-zinc-500">
-            {channel.is_dm ? partner?.title || partner?.email : channel.description}
-          </p>
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex h-16 shrink-0 items-center gap-2 border-b border-line bg-cream/90 px-2 backdrop-blur sm:px-5">
+        <Link href="/hub/chat" className="icon-btn lg:hidden" aria-label="Back to chats">
+          <ArrowLeft size={20} />
+        </Link>
+        {partner ? (
+          <Avatar profile={partner} size={36} />
+        ) : (
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-lime"><ChannelIcon size={18} /></span>
+        )}
+        <div className="min-w-0 pl-1">
+          <h1 className="truncate text-[16px] font-bold tracking-tight">{channel.is_dm ? channelLabel(channel) : channel.name}</h1>
+          <p className="truncate text-xs text-muted">{channel.is_dm ? partner?.title || partner?.email : channel.description}</p>
         </div>
       </header>
 
-      <div ref={scroller} onScroll={onScroll} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div ref={scroller} onScroll={onScroll} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
         {hasMore && (
           <div className="mb-4 text-center">
-            <button className="btn-ghost py-1 text-xs" onClick={loadOlder}>Load older messages</button>
+            <button className="btn-outline btn-sm" onClick={loadOlder}>Load older messages</button>
           </div>
         )}
         {messages.length === 0 && (
-          <div className="py-16 text-center text-sm text-zinc-500">
-            <div className="text-3xl">👋</div>
-            This is the very beginning of <b>{channelLabel(channel)}</b>. Say hello!
+          <div className="mx-auto max-w-sm py-16 text-center">
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-lime"><ChannelIcon size={24} /></span>
+            <p className="mt-4 text-xl font-bold tracking-tight">
+              Welcome to <span className="serif-accent">{channel.is_dm ? partner?.full_name : `#${channel.name}`}</span>
+            </p>
+            <p className="mt-1 text-sm text-muted">This is the very beginning of the conversation. Say hello 👋</p>
           </div>
         )}
         {messages.map((m, i) => {
           const prev = messages[i - 1];
           const newDay = !prev || localDate(new Date(prev.created_at)) !== localDate(new Date(m.created_at));
           const grouped =
-            !newDay && prev && prev.user_id === m.user_id &&
+            !newDay && !!prev && prev.user_id === m.user_id && m.user_id !== null &&
             new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60_000;
-          const author = m.user_id ? profileMap.get(m.user_id) : null;
           const mine = m.user_id === me.id;
 
           return (
             <Fragment key={m.id}>
               {newDay && (
-                <div className="my-4 flex items-center gap-3 text-xs font-semibold text-zinc-500">
-                  <div className="h-px flex-1 bg-zinc-200" />
-                  <span className="rounded-full border border-zinc-200 px-3 py-0.5">{dayLabel(m.created_at)}</span>
-                  <div className="h-px flex-1 bg-zinc-200" />
+                <div className="sticky top-0 z-10 my-4 flex justify-center">
+                  <span className="rounded-full border border-line bg-paper px-3 py-1 text-xs font-semibold shadow-sm">{dayLabel(m.created_at)}</span>
                 </div>
               )}
-              <div className={cn("group relative -mx-2 flex gap-3 rounded-md px-2 hover:bg-zinc-50", grouped ? "py-0.5" : "mt-2 py-1")}>
-                <div className="w-9 shrink-0">
-                  {grouped ? (
-                    <span className="hidden pt-1 text-[10px] text-zinc-400 group-hover:block">{formatTime(m.created_at)}</span>
-                  ) : (
-                    <Avatar profile={m.user_id ? author : null} />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  {!grouped && (
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-sm font-bold text-zinc-900">{m.user_id ? author?.full_name ?? "Unknown" : "Report Bot"}</span>
-                      {author && author.role !== "intern" && <RoleBadge role={author.role} />}
-                      <span className="text-xs text-zinc-400">{formatTime(m.created_at)}</span>
+              <MessageItem
+                message={m}
+                author={m.user_id ? profileMap.get(m.user_id) : null}
+                grouped={grouped}
+                canEdit={mine}
+                canDelete={mine || isAdmin}
+                selected={selected === m.id}
+                onSelect={() => setSelected((s) => (s === m.id ? null : m.id))}
+                editing={editing?.id === m.id}
+                onStartEdit={() => setEditing({ id: m.id, body: m.body })}
+                onDelete={() => remove(m)}
+                editor={
+                  <div className="mt-1" onClick={(e) => e.stopPropagation()}>
+                    <textarea className="input min-h-20" value={editing?.body ?? ""} autoFocus
+                      onChange={(e) => setEditing({ id: m.id, body: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(); }
+                        if (e.key === "Escape") setEditing(null);
+                      }} />
+                    <div className="mt-2 flex gap-2">
+                      <button className="btn-primary btn-sm" onClick={saveEdit}>Save</button>
+                      <button className="btn-outline btn-sm" onClick={() => setEditing(null)}>Cancel</button>
                     </div>
-                  )}
-                  {editing?.id === m.id ? (
-                    <div className="mt-1">
-                      <textarea className="input min-h-16" value={editing.body} autoFocus
-                        onChange={(e) => setEditing({ id: m.id, body: e.target.value })}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(); }
-                          if (e.key === "Escape") setEditing(null);
-                        }} />
-                      <div className="mt-1 flex gap-2 text-xs">
-                        <button className="btn-primary px-2 py-1 text-xs" onClick={saveEdit}>Save</button>
-                        <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setEditing(null)}>Cancel</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-800">
-                      <RichText text={m.body} />
-                      {m.edited_at && <span className="ml-1 text-xs text-zinc-400">(edited)</span>}
-                    </p>
-                  )}
-                </div>
-                {(mine || isAdmin) && editing?.id !== m.id && (
-                  <div className="absolute -top-3 right-2 hidden gap-1 rounded-md border border-zinc-200 bg-white p-0.5 shadow-sm group-hover:flex">
-                    {mine && (
-                      <button className="rounded px-1.5 py-0.5 text-xs hover:bg-zinc-100" title="Edit"
-                        onClick={() => setEditing({ id: m.id, body: m.body })}>✏️</button>
-                    )}
-                    <button className="rounded px-1.5 py-0.5 text-xs hover:bg-zinc-100" title="Delete" onClick={() => remove(m)}>🗑️</button>
                   </div>
-                )}
-              </div>
+                }
+              />
             </Fragment>
           );
         })}
       </div>
 
-      <div className="border-t border-zinc-200 px-5 py-3">
+      <div className="pb-safe shrink-0 border-t border-line bg-cream/90 px-3 pt-3 backdrop-blur sm:px-6">
         {readOnly ? (
-          <p className="rounded-lg bg-zinc-50 px-3 py-2 text-center text-sm text-zinc-500">Only mentors and admins can post here.</p>
+          <p className="mb-3 rounded-2xl bg-cream-2 px-4 py-3 text-center text-sm text-muted">Only mentors and admins can post announcements.</p>
         ) : (
-          <div className="flex items-end gap-2 rounded-xl border border-zinc-300 bg-white p-2 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
-            <textarea
-              rows={1}
-              className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none"
-              placeholder={`Message ${channelLabel(channel)}`}
+          <div className="mb-3">
+            <Composer
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
+              onChange={setDraft}
+              onSend={send}
+              disabled={sending}
+              placeholder={channel.is_dm ? `Message ${partner?.full_name ?? ""}` : `Message #${channel.name}`}
             />
-            <button className="btn-primary px-3 py-1.5" onClick={send} disabled={!draft.trim() || sending} aria-label="Send">
-              ➤
-            </button>
+            <p className="mt-1.5 hidden pl-4 text-[11px] text-faint sm:block">Enter to send · Shift + Enter for a new line</p>
           </div>
         )}
-        <p className="mt-1 text-[11px] text-zinc-400">Enter to send · Shift + Enter for a new line</p>
       </div>
     </div>
   );

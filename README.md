@@ -48,11 +48,28 @@ Every API route checks the session and role on the server, so the interface neve
 ## Project layout
 
 ```
-db/schema.sql            database tables, triggers, seed channels
-scripts/migrate.mjs      applies the schema (npm run db:migrate)
-src/proxy.ts             redirects logged-out users away from /hub
-src/lib/auth.ts          session, role checks, input validation
-src/app/api/**           REST API (auth, users, channels, messages, sync, reports, tasks)
-src/app/hub/**           the workspace UI (home, chat, reports, tasks, dashboard, members)
-src/components/**        sidebar shell, shared state, report card, UI bits
+db/schema.sql                 database tables, triggers, seed channels
+scripts/migrate.mjs           applies the schema (npm run db:migrate)
+scripts/create-admin.mjs      create / reset an admin account
+src/proxy.ts                  redirects logged-out users away from /hub
+src/app/
+  page.tsx                    public landing page
+  login/, signup/             auth screens
+  hub/                        the workspace (home, reports, chat, c/[id], tasks, dashboard, members)
+  api/**                      REST API (auth, users, channels, messages, sync, reports, tasks)
+src/components/
+  ui/                         design system: Avatar, Sheet, PageHeader, Segmented, badges, states
+  brand/                      CodeSprint Labs logo
+  hub/                        shell: sidebar (desktop), bottom tab bar (mobile), sheets, shared state
+  chat/  reports/  tasks/     feature components
+src/lib/
+  server/                     server-only: auth + validation, Neon client, SQL column lists
+  api-client.ts, nav.ts, types.ts, utils.ts
 ```
+
+## Design
+
+Matches codesprintlabs.com: cream `#f4f2eb` with a dot grid, ink `#050505`, lime `#c6ff2e`,
+Inter + *Instrument Serif* italic accents, pill buttons, and rounded cards. The tokens live in
+`src/app/globals.css`. Layouts are mobile-first: phones get a bottom tab bar, bottom-sheet dialogs and a
+full-screen chat; from `lg` up the dark sidebar appears.

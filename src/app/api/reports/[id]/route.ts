@@ -1,5 +1,5 @@
-import { handle, HttpError, requireApproved, uuid } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { handle, HttpError, requireApproved, uuid } from "@/lib/server/auth";
+import { db } from "@/lib/server/db";
 
 export const DELETE = handle(async (_req: Request, ctx: RouteContext<"/api/reports/[id]">) => {
   const me = await requireApproved();

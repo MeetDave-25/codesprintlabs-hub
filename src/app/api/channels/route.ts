@@ -1,5 +1,5 @@
-import { body, handle, HttpError, requireApproved, requireStaff, str } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { body, handle, HttpError, requireApproved, requireStaff, str } from "@/lib/server/auth";
+import { db } from "@/lib/server/db";
 
 /** Public channels + the DMs I'm part of (with their members). */
 export const GET = handle(async () => {

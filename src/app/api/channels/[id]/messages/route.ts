@@ -1,6 +1,6 @@
-import { body, handle, HttpError, requireApproved, str, uuid } from "@/lib/auth";
-import { assertChannelAccess, MESSAGE_COLUMNS } from "@/lib/chat";
-import { db } from "@/lib/db";
+import { body, handle, HttpError, requireApproved, str, uuid } from "@/lib/server/auth";
+import { assertChannelAccess, MESSAGE_COLUMNS } from "@/lib/server/chat";
+import { db } from "@/lib/server/db";
 
 /** Latest 50 messages (or 50 before ?before=ISO), oldest first. */
 export const GET = handle(async (req: Request, ctx: RouteContext<"/api/channels/[id]/messages">) => {

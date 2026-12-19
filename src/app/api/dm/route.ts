@@ -1,5 +1,5 @@
-import { body, handle, HttpError, requireApproved, uuid } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { body, handle, HttpError, requireApproved, uuid } from "@/lib/server/auth";
+import { db } from "@/lib/server/db";
 
 /** Find or create the DM channel between me and another user. */
 export const POST = handle(async (req: Request) => {

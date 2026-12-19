@@ -1,9 +1,11 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { AuthCard } from "@/components/AuthCard";
-import { api } from "@/lib/client-api";
+import { AuthCard } from "@/components/auth/AuthCard";
+import { Alert } from "@/components/ui";
+import { api } from "@/lib/api-client";
 
 export default function SignupPage() {
   const [fullName, setFullName] = useState("");
@@ -30,32 +32,31 @@ export default function SignupPage() {
   }
 
   return (
-    <AuthCard title="Join CodeSprintLabs Hub" subtitle="Create your intern account. An admin will approve it.">
+    <AuthCard title={<>Start your <em>internship.</em></>} subtitle="Create your account — a mentor will approve it shortly.">
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
           <label className="label" htmlFor="name">Full name</label>
-          <input id="name" required className="input" value={fullName}
-            onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
+          <input id="name" required className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
         </div>
         <div>
           <label className="label" htmlFor="email">Email</label>
-          <input id="email" type="email" required className="input" value={email}
-            onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          <input id="email" type="email" inputMode="email" required className="input" value={email}
+            onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" />
         </div>
         <div>
           <label className="label" htmlFor="password">Password</label>
           <input id="password" type="password" required minLength={8} className="input" value={password}
             onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-          <p className="mt-1 text-xs text-zinc-400">At least 8 characters</p>
+          <p className="hint">At least 8 characters</p>
         </div>
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {error && <Alert tone="error">{error}</Alert>}
         <button className="btn-primary w-full" disabled={loading}>
-          {loading ? "Creating account…" : "Create account"}
+          {loading ? "Creating account…" : <>Create account <ArrowRight size={17} /></>}
         </button>
       </form>
-      <p className="mt-6 text-center text-sm text-zinc-500">
+      <p className="mt-8 text-center text-sm text-muted">
         Already have an account?{" "}
-        <Link href="/login" className="font-semibold text-brand-600 hover:underline">Log in</Link>
+        <Link href="/login" className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4">Sign in</Link>
       </p>
     </AuthCard>
   );

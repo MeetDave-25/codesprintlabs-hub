@@ -1,0 +1,176 @@
+"use client";
+
+import { CircleCheck, CircleDashed, CircleSlash, Minus, OctagonAlert, Plus, StickyNote } from "lucide-react";
+import type { DailyReport, Task } from "@/lib/types";
+import { cn, localDate, toList } from "@/lib/utils";
+import { Alert } from "@/components/ui";
+
+export interface ReportFormState {
+  report_date: string;
+  hours: string;
+  completed: string;
+  in_progress: string;
+  removed: string;
+  blockers: string;
+  notes: string;
+}
+
+export const emptyReport = (date: string): ReportFormState => ({
+  report_date: date,
+  hours: "",
+  completed: "",
+  in_progress: "",
+  removed: "",
+  blockers: "",
+  notes: "",
+});
+
+export const reportToForm = (r: DailyReport): ReportFormState => ({
+  report_date: r.report_date,
+  hours: String(r.hours),
+  completed: r.completed.join("\n"),
+  in_progress: r.in_progress.join("\n"),
+  removed: r.removed.join("\n"),
+  blockers: r.blockers,
+  notes: r.notes,
+});
+
+export const formToPayload = (f: ReportFormState) => ({
+  report_date: f.report_date,
+  hours: Number(f.hours),
+  completed: toList(f.completed),
+  in_progress: toList(f.in_progress),
+  removed: toList(f.removed),
+  blockers: f.blockers,
+  notes: f.notes,
+});
+
+type ListKey = "completed" | "in_progress" | "removed";
+
+export function ReportForm({
+  form,
+  setForm,
+  onDateChange,
+  onSubmit,
+  onReset,
+  saving,
+  isUpdate,
+  message,
+  tasks,
+}: {
+  form: ReportFormState;
+  setForm: React.Dispatch<React.SetStateAction<ReportFormState>>;
+  onDateChange: (date: string) => void;
+  onSubmit: () => void;
+  onReset: () => void;
+  saving: boolean;
+  isUpdate: boolean;
+  message: { ok: boolean; text: string } | null;
+  tasks: Task[];
+}) {
+  const set = (k: keyof ReportFormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+  const hours = Number(form.hours) || 0;
+  const setHours = (h: number) => setForm((f) => ({ ...f, hours: String(Math.min(24, Math.max(0, Math.round(h * 4) / 4))) }));
+
+  function addLine(k: ListKey, text: string) {
+    setForm((f) => (toList(f[k]).includes(text) ? f : { ...f, [k]: f[k] ? `${f[k].trimEnd()}\n${text}` : text }));
+  }
+
+  const chips = tasks.filter((t) => t.status !== "todo");
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+      className="card space-y-6 p-5 sm:p-6"
+    >
+      {/* Date + hours */}
+      <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
+        <div>
+          <label className="label" htmlFor="date">Date</label>
+          <input id="date" type="date" className="input sm:w-44" value={form.report_date} max={localDate()}
+            onChange={(e) => e.target.value && onDateChange(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="hours">Hours worked</label>
+          <div className="flex items-center gap-2">
+            <button type="button" className="icon-btn h-12 w-12 border border-line-strong bg-paper" onClick={() => setHours(hours - 0.5)} aria-label="Decrease hours">
+              <Minus size={18} />
+            </button>
+            <input id="hours" type="number" inputMode="decimal" step="0.25" min="0" max="24" required
+              className="input h-12 w-24 text-center text-lg font-bold" value={form.hours} onChange={set("hours")} placeholder="0" />
+            <button type="button" className="icon-btn h-12 w-12 border border-line-strong bg-paper" onClick={() => setHours(hours + 0.5)} aria-label="Increase hours">
+              <Plus size={18} />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="no-scrollbar -mt-3 flex gap-2 overflow-x-auto">
+        {[2, 4, 6, 8].map((h) => (
+          <button type="button" key={h} onClick={() => setHours(h)}
+            className={cn("min-h-9 shrink-0 rounded-full border px-4 text-sm font-semibold transition",
+              hours === h ? "border-ink bg-ink text-lime" : "border-line-strong bg-paper hover:bg-cream-2")}>
+            {h} h
+          </button>
+        ))}
+      </div>
+
+      {isUpdate && <Alert tone="warn">You already submitted a report for this day — saving will update it.</Alert>}
+
+      {chips.length > 0 && (
+        <div>
+          <span className="label">Add from your task board</span>
+          <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap">
+            {chips.map((t) => {
+              const target: ListKey = t.status === "done" ? "completed" : t.status === "removed" ? "removed" : "in_progress";
+              return (
+                <button type="button" key={t.id} onClick={() => addLine(target, t.title)}
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-paper px-3.5 text-[13px] transition hover:border-ink hover:bg-lime">
+                  <Plus size={13} /> {t.title}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <Field id="completed" icon={<CircleCheck size={17} className="text-green-600" />} label="Tasks completed"
+        hint="One task per line" value={form.completed} onChange={set("completed")}
+        placeholder={"Built login page UI\nFixed navbar bug on mobile"} />
+      <Field id="in_progress" icon={<CircleDashed size={17} className="text-cyan-600" />} label="In progress / next"
+        hint="One task per line" value={form.in_progress} onChange={set("in_progress")} placeholder="Connecting signup form to API" />
+      <Field id="removed" icon={<CircleSlash size={17} className="text-red-500" />} label="Tasks removed / dropped"
+        hint="Anything cancelled or taken off your list" value={form.removed} onChange={set("removed")}
+        placeholder="Dark mode (moved to next sprint)" />
+      <Field id="blockers" icon={<OctagonAlert size={17} className="text-orange-500" />} label="Blockers"
+        hint="Anything stopping you? Your mentor will see this" value={form.blockers} onChange={set("blockers")} rows={2} />
+      <Field id="notes" icon={<StickyNote size={17} className="text-muted" />} label="Notes / what I learned"
+        value={form.notes} onChange={set("notes")} rows={2} />
+
+      {message && <Alert tone={message.ok ? "ok" : "error"}>{message.text}</Alert>}
+
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button type="button" className="btn-outline" onClick={onReset}>Reset</button>
+        <button className="btn-primary sm:min-w-44" disabled={saving}>
+          {saving ? "Saving…" : isUpdate ? "Update report" : "Submit report"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Field({ id, icon, label, hint, rows = 3, ...props }: {
+  id: string; icon: React.ReactNode; label: string; hint?: string; rows?: number; value: string; placeholder?: string;
+  onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
+}) {
+  return (
+    <div>
+      <label className="label flex items-center gap-2" htmlFor={id}>{icon} {label}</label>
+      <textarea id={id} rows={rows} className="input resize-y leading-relaxed" {...props} />
+      {hint && <p className="hint">{hint}</p>}
+    </div>
+  );
+}

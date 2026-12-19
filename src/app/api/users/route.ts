@@ -1,5 +1,5 @@
-import { handle, isStaff, requireApproved } from "@/lib/auth";
-import { db, USER_COLUMNS } from "@/lib/db";
+import { handle, isStaff, requireApproved } from "@/lib/server/auth";
+import { db, USER_COLUMNS } from "@/lib/server/db";
 
 /** Everyone approved sees approved members; mentors/admins also see pending & rejected accounts. */
 export const GET = handle(async () => {

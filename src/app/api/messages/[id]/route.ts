@@ -1,6 +1,6 @@
-import { body, handle, HttpError, requireApproved, str, uuid } from "@/lib/auth";
-import { MESSAGE_COLUMNS } from "@/lib/chat";
-import { db } from "@/lib/db";
+import { body, handle, HttpError, requireApproved, str, uuid } from "@/lib/server/auth";
+import { MESSAGE_COLUMNS } from "@/lib/server/chat";
+import { db } from "@/lib/server/db";
 
 export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/messages/[id]">) => {
   const me = await requireApproved();

@@ -3,8 +3,8 @@ import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
 import { db, USER_COLUMNS } from "./db";
-import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession } from "./session";
-import type { Profile } from "./types";
+import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession } from "../session";
+import type { Profile } from "../types";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -37,7 +37,11 @@ export async function currentUser(): Promise<Profile | null> {
 
 export async function requireUser(): Promise<Profile> {
   const user = await currentUser();
-  if (!user) throw new HttpError(401, "Please log in");
+  if (!user) {
+    // A valid cookie for a deleted user would otherwise bounce between /login and /hub forever.
+    await clearSessionCookie();
+    throw new HttpError(401, "Please log in");
+  }
   return user;
 }
 

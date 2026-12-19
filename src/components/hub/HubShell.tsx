@@ -1,0 +1,87 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { LogoMark } from "@/components/brand/Logo";
+import { Avatar, Spinner } from "@/components/ui";
+import { api } from "@/lib/api-client";
+import type { Profile } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { HubProvider, useHub } from "./HubContext";
+import { MobileNav } from "./MobileNav";
+import { PendingScreen } from "./PendingScreen";
+import { MenuSheet, NewChannelSheet, NewDmSheet, ProfileSheet } from "./sheets";
+import { Sidebar } from "./Sidebar";
+
+export type SheetName = "channel" | "dm" | "profile" | "menu";
+
+/** Loads the signed-in user, gates on approval, then renders the workspace. */
+export function HubShell({ children }: { children: React.ReactNode }) {
+  const [me, setMe] = useState<Profile | null>(null);
+
+  useEffect(() => {
+    api<{ user: Profile }>("/api/me")
+      .then(({ user }) => setMe(user))
+      .catch(() => (window.location.href = "/login"));
+  }, []);
+
+  if (!me) {
+    return (
+      <div className="flex h-dvh flex-col items-center justify-center gap-4">
+        <LogoMark className="h-11 w-11 animate-pulse rounded-xl" />
+        <Spinner label="Opening your workspace…" className="min-h-0 flex-none" />
+      </div>
+    );
+  }
+  if (me.status !== "approved") return <PendingScreen me={me} />;
+
+  return (
+    <HubProvider me={me}>
+      <Workspace>{children}</Workspace>
+    </HubProvider>
+  );
+}
+
+function Workspace({ children }: { children: React.ReactNode }) {
+  const [sheet, setSheet] = useState<SheetName | null>(null);
+  const pathname = usePathname();
+  const { me } = useHub();
+  // Conversations get the full screen on mobile (their own header + composer).
+  const inConversation = pathname.startsWith("/hub/c/");
+
+  return (
+    <div className="flex h-dvh overflow-hidden">
+      <Sidebar openSheet={setSheet} />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {!inConversation && (
+          <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-cream/90 px-4 backdrop-blur lg:hidden">
+            <span className="inline-flex items-center gap-2">
+              <LogoMark />
+              <span className="text-[15px] font-bold tracking-tight">Intern Hub</span>
+            </span>
+            <button onClick={() => setSheet("profile")} aria-label="Your profile" className="rounded-[30%]">
+              <Avatar profile={me} size={34} />
+            </button>
+          </header>
+        )}
+
+        <main
+          className={cn(
+            "dot-grid min-h-0 flex-1",
+            inConversation ? "flex flex-col" : "scroll-thin overflow-y-auto pb-24 lg:pb-0",
+          )}
+        >
+          {children}
+        </main>
+      </div>
+
+      {!inConversation && <MobileNav onMenu={() => setSheet("menu")} />}
+
+      {sheet === "channel" && <NewChannelSheet onClose={() => setSheet(null)} />}
+      {sheet === "dm" && <NewDmSheet onClose={() => setSheet(null)} />}
+      {sheet === "profile" && <ProfileSheet onClose={() => setSheet(null)} />}
+      {sheet === "menu" && <MenuSheet onClose={() => setSheet(null)} openSheet={setSheet} />}
+    </div>
+  );
+}

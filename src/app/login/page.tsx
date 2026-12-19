@@ -1,9 +1,11 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { AuthCard } from "@/components/AuthCard";
-import { api } from "@/lib/client-api";
+import { AuthCard } from "@/components/auth/AuthCard";
+import { Alert } from "@/components/ui";
+import { api } from "@/lib/api-client";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -27,26 +29,26 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthCard title="Welcome back" subtitle="Log in to your CodeSprintLabs workspace">
+    <AuthCard title={<>Welcome <em>back.</em></>} subtitle="Sign in to your CodeSprint Labs workspace.">
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
           <label className="label" htmlFor="email">Email</label>
-          <input id="email" type="email" required className="input" value={email}
-            onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          <input id="email" type="email" inputMode="email" required className="input" value={email}
+            onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" />
         </div>
         <div>
           <label className="label" htmlFor="password">Password</label>
           <input id="password" type="password" required className="input" value={password}
             onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         </div>
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {error && <Alert tone="error">{error}</Alert>}
         <button className="btn-primary w-full" disabled={loading}>
-          {loading ? "Logging in…" : "Log in"}
+          {loading ? "Signing in…" : <>Sign in <ArrowRight size={17} /></>}
         </button>
       </form>
-      <p className="mt-6 text-center text-sm text-zinc-500">
+      <p className="mt-8 text-center text-sm text-muted">
         New intern?{" "}
-        <Link href="/signup" className="font-semibold text-brand-600 hover:underline">Create an account</Link>
+        <Link href="/signup" className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4">Create an account</Link>
       </p>
     </AuthCard>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/lib/client-api";
+import { api } from "@/lib/api-client";
 import type { Channel, Message, Profile } from "@/lib/types";
 
 type Listener = (m: Message) => void;

@@ -1,5 +1,5 @@
-import { body, handle, requireUser, str } from "@/lib/auth";
-import { db, USER_COLUMNS } from "@/lib/db";
+import { body, handle, requireUser, str } from "@/lib/server/auth";
+import { db, USER_COLUMNS } from "@/lib/server/db";
 
 export const GET = handle(async () => ({ user: await requireUser() }));
 

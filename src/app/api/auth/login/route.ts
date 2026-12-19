@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
-import { body, handle, HttpError, setSessionCookie } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { body, handle, HttpError, setSessionCookie } from "@/lib/server/auth";
+import { db } from "@/lib/server/db";
 
 // Compared against when the email is unknown, so response time doesn't reveal which emails exist.
 const DUMMY_HASH = "$2b$10$slHAAGuK1l2TpjtujQSykenrm0JUOV/kZzJfLgXhmYZTbi2tYE39G";

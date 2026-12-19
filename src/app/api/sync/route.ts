@@ -1,6 +1,6 @@
-import { handle, requireApproved } from "@/lib/auth";
-import { CAN_SEE_CHANNEL, MESSAGE_COLUMNS } from "@/lib/chat";
-import { db } from "@/lib/db";
+import { handle, requireApproved } from "@/lib/server/auth";
+import { CAN_SEE_CHANNEL, MESSAGE_COLUMNS } from "@/lib/server/chat";
+import { db } from "@/lib/server/db";
 
 /**
  * Polling endpoint for "live" chat: every message created, edited or deleted

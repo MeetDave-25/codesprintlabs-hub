@@ -1,5 +1,5 @@
-import { body, handle, HttpError, requireAdmin, str, uuid } from "@/lib/auth";
-import { db, USER_COLUMNS } from "@/lib/db";
+import { body, handle, HttpError, requireAdmin, str, uuid } from "@/lib/server/auth";
+import { db, USER_COLUMNS } from "@/lib/server/db";
 
 const ROLES = ["intern", "mentor", "admin"];
 const STATUSES = ["pending", "approved", "rejected"];

@@ -1,6 +1,6 @@
-import { body, handle, HttpError, isDate, isStaff, requireApproved, str, uuid } from "@/lib/auth";
-import { TASK_COLUMNS, TASK_PRIORITIES, TASK_STATUSES } from "@/lib/columns";
-import { db } from "@/lib/db";
+import { body, handle, HttpError, isDate, isStaff, requireApproved, str, uuid } from "@/lib/server/auth";
+import { TASK_COLUMNS, TASK_PRIORITIES, TASK_STATUSES } from "@/lib/server/columns";
+import { db } from "@/lib/server/db";
 
 /** Interns: tasks assigned to or created by them. Mentors/admins: all tasks. */
 export const GET = handle(async () => {

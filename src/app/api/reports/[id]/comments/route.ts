@@ -1,5 +1,5 @@
-import { body, handle, HttpError, isStaff, requireApproved, str, uuid } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { body, handle, HttpError, isStaff, requireApproved, str, uuid } from "@/lib/server/auth";
+import { db } from "@/lib/server/db";
 import type { Profile } from "@/lib/types";
 
 async function assertCanSee(me: Profile, reportId: string) {
