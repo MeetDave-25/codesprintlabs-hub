@@ -1,229 +1,179 @@
 "use client";
 
-import { ArrowUpRight, Ban, Globe, RotateCcw, Search, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUpRight, ChevronRight, Globe, Mail, Search } from "lucide-react";
+import { useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
-import { Avatar, PageHeader, RoleBadge, Segmented, Spinner } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { PersonSheet } from "@/components/members/PersonSheet";
+import { usePeople } from "@/components/hub/usePeople";
+import { Avatar, PageHeader, Segmented, Spinner } from "@/components/ui";
+import { ACCESS_META, ENROLLMENT_STATUS, inviteMailto, isLive, type Access, type Person } from "@/lib/people";
 import { SITE } from "@/lib/site";
-import type { Profile, Role } from "@/lib/types";
-import { cn, formatDate, localDate } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
-type Tab = "website" | "approved" | "pending" | "rejected";
-
-interface Enrollment {
-  id: string;
-  user_id: string;
-  name: string;
-  email: string;
-  internship: string;
-  status: string; // pending | approved | rejected (on the website)
-  withdrawn: boolean;
-  applied_at: string;
-  approved_at: string | null;
-  hub_status: string | null; // null = never signed in to the hub
-}
-
-const WEBSITE_STATUS: Record<string, string> = {
-  approved: "bg-lime text-ink",
-  pending: "bg-amber-100 text-amber-900",
-  rejected: "bg-red-100 text-red-700",
-};
+type Filter = "all" | Access | "left";
 
 export default function MembersPage() {
-  const { me, isStaff, isAdmin, profiles, refreshProfiles, live } = useHub();
-  const [tab, setTab] = useState<Tab>("website");
+  const { me, isStaff, isAdmin } = useHub();
+  const { people, configured } = usePeople();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [internship, setInternship] = useState("");
   const [q, setQ] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [enrollments, setEnrollments] = useState<Enrollment[] | null>(null);
-  const [configured, setConfigured] = useState(true);
-
-  useEffect(() => {
-    if (!isStaff) return;
-    api<{ configured: boolean; enrollments: Enrollment[] }>("/api/website/enrollments")
-      .then((r) => {
-        setConfigured(r.configured);
-        setEnrollments(r.enrollments);
-      })
-      .catch(() => setEnrollments([]));
-  }, [isStaff, live.users]);
+  const [openKey, setOpenKey] = useState<string | null>(null);
 
   if (!isStaff) return <div className="p-8 text-sm text-muted">This page is for mentors and admins.</div>;
 
-  const match = (s: string) => s.toLowerCase().includes(q.toLowerCase());
-  const n = (s: Profile["status"]) => profiles.filter((p) => p.status === s).length;
+  const header = (
+    <PageHeader
+      eyebrow="Members"
+      title={<>Your <em>team.</em></>}
+      subtitle="Everyone who applied on codesprintlabs.com, and who is using the hub. Internships are approved on the website."
+      actions={
+        isAdmin && (
+          <a href={SITE.home} target="_blank" rel="noreferrer" className="btn-outline btn-sm min-h-10">
+            <Globe size={15} /> Manage on website <ArrowUpRight size={14} />
+          </a>
+        )
+      }
+    />
+  );
+  if (!people) return <>{header}<Spinner /></>;
 
-  async function run(p: Profile, fn: () => Promise<unknown>) {
-    setBusy(p.id);
-    try {
-      await fn();
-      await refreshProfiles();
-    } catch (err) {
-      alert((err as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
-  const update = (p: Profile, patch: Partial<Pick<Profile, "role" | "status" | "title">>) =>
-    run(p, () => api(`/api/users/${p.id}`, { method: "PATCH", body: patch }));
-  const remove = (p: Profile) => {
-    if (!confirm(`Remove ${p.full_name} from the hub? Their hub reports and messages are deleted. Their codesprintlabs.com account is not touched.`)) return;
-    run(p, () => api(`/api/users/${p.id}`, { method: "DELETE" }));
-  };
+  const count = (a: Access) => people.filter((p) => p.access === a).length;
+  const interns = people.filter((p) => p.access === "using" || p.access === "not_joined");
+  const internships = [...new Set(people.flatMap((p) => p.enrollments.map((e) => e.internship)).filter(Boolean))].sort();
+  const needle = q.trim().toLowerCase();
+  const list = people.filter((p) => {
+    if (filter === "left" ? p.access !== "withdrawn" && p.access !== "rejected" : filter !== "all" && p.access !== filter) return false;
+    if (internship && !p.enrollments.some((e) => e.internship === internship)) return false;
+    if (!needle) return true;
+    return `${p.name} ${p.email} ${p.college} ${p.phone} ${p.enrollments.map((e) => e.internship).join(" ")}`.toLowerCase().includes(needle);
+  });
+  const open = openKey ? people.find((p) => p.key === openKey) : undefined;
+  const hubUrl = typeof window === "undefined" ? "" : window.location.origin;
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <PageHeader
-        eyebrow="Members"
-        title={<>Your <em>team.</em></>}
-        subtitle="Internships are approved on codesprintlabs.com. Approved interns sign in here with the same account."
-        actions={
-          isAdmin && (
-            <a href={SITE.home} target="_blank" rel="noreferrer" className="btn-outline btn-sm min-h-10">
-              <Globe size={15} /> Manage on website <ArrowUpRight size={14} />
-            </a>
-          )
-        }
-      />
-
+    <div className="mx-auto max-w-6xl">
+      {header}
       <div className="space-y-4 px-4 pb-8 sm:px-8">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Segmented
-            value={tab}
-            onChange={setTab}
+        {!configured && (
+          <p className="card p-4 text-sm text-muted">The website database isn&apos;t connected (MAIN_DATABASE_URL is not set), so only hub accounts are shown.</p>
+        )}
+
+        {/* Summary */}
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-4">
+          <div className="card-dark col-span-3 p-5 lg:col-span-1">
+            <p className="text-xs font-semibold text-cream/50 uppercase">Interns using the hub</p>
+            <p className="mt-2 text-4xl font-bold tracking-tight">
+              <span className="text-lime">{count("using")}</span>
+              <span className="text-cream/40"> / {interns.length}</span>
+            </p>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-lime" style={{ width: `${interns.length ? (count("using") / interns.length) * 100 : 0}%` }} />
+            </div>
+          </div>
+          <SummaryTile label="Not joined yet" value={count("not_joined")} hint="Approved, never signed in" tone="amber" onClick={() => setFilter("not_joined")} />
+          <SummaryTile label="Pending approval" value={count("pending")} hint="Waiting on the website" tone="cyan" onClick={() => setFilter("pending")} />
+          <SummaryTile label="Mentors & admins" value={count("staff")} hint={`${count("blocked")} blocked`} onClick={() => setFilter("staff")} />
+        </div>
+
+        {/* Filters */}
+        <div className="flex flex-col gap-3">
+          <Segmented<Filter>
+            className="self-start"
+            value={filter}
+            onChange={setFilter}
             options={[
-              { value: "website" as Tab, label: `Website enrollments${enrollments ? ` · ${enrollments.length}` : ""}` },
-              { value: "approved" as Tab, label: `Active in hub · ${n("approved")}` },
-              { value: "pending" as Tab, label: `Not approved · ${n("pending")}` },
-              { value: "rejected" as Tab, label: `Blocked · ${n("rejected")}` },
+              { value: "all", label: `All · ${people.length}` },
+              { value: "using", label: `Using hub · ${count("using")}` },
+              { value: "not_joined", label: `Not joined · ${count("not_joined")}` },
+              { value: "pending", label: `Pending · ${count("pending")}` },
+              { value: "staff", label: `Staff · ${count("staff")}` },
+              { value: "blocked", label: `Blocked · ${count("blocked")}` },
+              { value: "left", label: `Withdrawn/rejected · ${count("withdrawn") + count("rejected")}` },
             ]}
           />
-          <div className="relative sm:w-60">
-            <Search size={17} className="absolute top-1/2 left-4 -translate-y-1/2 text-muted" />
-            <input className="input rounded-full py-2.5 pl-11" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="flex gap-2">
+            {internships.length > 1 && (
+              <select className="input min-h-11 w-auto max-w-[45%] rounded-full py-2 text-sm sm:max-w-72" value={internship}
+                onChange={(e) => setInternship(e.target.value)} aria-label="Filter by internship">
+                <option value="">All internships</option>
+                {internships.map((i) => <option key={i} value={i}>{i}</option>)}
+              </select>
+            )}
+            <div className="relative min-w-0 flex-1">
+              <Search size={17} className="absolute top-1/2 left-4 -translate-y-1/2 text-muted" />
+              <input className="input rounded-full py-2.5 pl-11" placeholder="Name, email, college…" value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
           </div>
         </div>
 
-        {tab === "website" ? (
-          <WebsiteList enrollments={enrollments} configured={configured} match={match} />
-        ) : (
-          <div className="card divide-y divide-line overflow-hidden">
-            {profiles
-              .filter((p) => p.status === tab)
-              .filter((p) => match(`${p.full_name} ${p.email} ${p.title}`))
-              .map((p) => (
-                <div key={p.id} className={cn("flex flex-col gap-3 p-4 sm:flex-row sm:items-center", busy === p.id && "pointer-events-none opacity-50")}>
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <Avatar profile={p} size={44} />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 font-semibold">
-                        <span className="truncate">{p.full_name}</span>
-                        <RoleBadge role={p.role} />
-                        {p.linked && <span className="pill bg-cream-2 px-2 py-px text-[10px] text-muted"><Globe size={10} /> website</span>}
-                        {p.id === me.id && <span className="text-xs font-normal text-muted">(you)</span>}
-                      </div>
-                      <div className="truncate text-sm text-muted">{p.email}</div>
-                      <div className="text-xs text-faint">
-                        In hub since {formatDate(localDate(new Date(p.created_at)))}
-                        {p.title && ` · ${p.title}`}
-                      </div>
-                    </div>
-                  </div>
-
-                  {isAdmin && p.id !== me.id && (
-                    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                      {p.status !== "rejected" && (
-                        <select className="input min-h-9 w-auto rounded-full py-1.5 text-sm" value={p.role} aria-label="Role"
-                          onChange={(e) => update(p, { role: e.target.value as Role })}>
-                          <option value="intern">Intern</option>
-                          <option value="mentor">Mentor</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                      )}
-                      {p.status === "approved" && (
-                        <button className="btn-outline btn-sm" onClick={() => {
-                          const title = prompt("Title (e.g. Web Dev Intern – Batch 3)", p.title);
-                          if (title !== null) update(p, { title });
-                        }}>Title</button>
-                      )}
-                      {p.status === "rejected" ? (
-                        <button className="btn-outline btn-sm" onClick={() => update(p, { status: "approved" })}>
-                          <RotateCcw size={14} /> Unblock
-                        </button>
-                      ) : (
-                        <button className="btn-outline btn-sm" onClick={() => update(p, { status: "rejected" })} title="Turn off hub access">
-                          <Ban size={14} /> Block
-                        </button>
-                      )}
-                      <button className="icon-btn h-9 w-9 text-red-600" onClick={() => remove(p)} title="Remove from hub" aria-label={`Remove ${p.full_name}`}>
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            {profiles.filter((p) => p.status === tab).length === 0 && (
-              <p className="px-4 py-12 text-center text-sm text-muted">
-                {tab === "pending" ? "Everyone who signed in is approved on the website." : "Nobody here."}
-              </p>
-            )}
-          </div>
-        )}
-
-        {tab === "pending" && (
-          <p className="text-xs text-muted">
-            These people have a codesprintlabs.com account but no approved internship, so they can&apos;t use the hub. Approve their
-            internship on the website and they get access automatically.
-          </p>
-        )}
+        {/* People */}
+        <div className="card divide-y divide-line overflow-hidden">
+          {list.map((p) => (
+            <PersonRow key={p.key} person={p} isMe={p.profile?.id === me.id} hubUrl={hubUrl} onOpen={() => setOpenKey(p.key)} />
+          ))}
+          {list.length === 0 && <p className="px-4 py-12 text-center text-sm text-muted">Nobody matches these filters.</p>}
+        </div>
+        <p className="text-xs text-muted">
+          Approving an internship on codesprintlabs.com gives that person hub access automatically, within about 10 minutes.
+        </p>
       </div>
+
+      {open && <PersonSheet person={open} onClose={() => setOpenKey(null)} />}
     </div>
   );
 }
 
-function WebsiteList({ enrollments, configured, match }: { enrollments: Enrollment[] | null; configured: boolean; match: (s: string) => boolean }) {
-  if (!configured) {
-    return <p className="card p-6 text-sm text-muted">The website database isn&apos;t connected (MAIN_DATABASE_URL is not set).</p>;
-  }
-  if (!enrollments) return <Spinner />;
-  const list = enrollments.filter((e) => match(`${e.name} ${e.email} ${e.internship}`));
-
+function SummaryTile({ label, value, hint, tone, onClick }: { label: string; value: number; hint: string; tone?: "amber" | "cyan"; onClick: () => void }) {
   return (
-    <div className="card divide-y divide-line overflow-hidden">
-      {list.map((e) => {
-        const canUse = e.status === "approved" && !e.withdrawn;
-        return (
-          <div key={e.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <Avatar profile={{ full_name: e.name, avatar_color: "#2a2a2a" }} size={40} />
-              <div className="min-w-0">
-                <div className="truncate font-semibold">{e.name || e.email}</div>
-                <div className="truncate text-sm text-muted">{e.email}</div>
-                <div className="truncate text-xs text-faint">
-                  {e.internship || "Internship"} · applied {formatDate(localDate(new Date(e.applied_at)))}
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 pl-[52px] sm:pl-0">
-              <span className={cn("pill", e.withdrawn ? "bg-cream-2 text-muted" : WEBSITE_STATUS[e.status] ?? "bg-cream-2 text-muted")}>
-                {e.withdrawn ? "withdrawn" : e.status}
+    <button onClick={onClick} className="card p-3.5 text-left transition hover:border-ink sm:p-5">
+      <p className="eyebrow text-[10px] leading-tight sm:text-xs">{label}</p>
+      <p className={cn("mt-2 text-2xl font-bold tracking-tight sm:text-3xl", tone === "amber" && value > 0 && "text-amber-600", tone === "cyan" && value > 0 && "text-cyan-700")}>
+        {value}
+      </p>
+      <p className="mt-0.5 hidden text-xs text-muted sm:block">{hint}</p>
+    </button>
+  );
+}
+
+function PersonRow({ person: p, isMe, hubUrl, onOpen }: { person: Person; isMe: boolean; hubUrl: string; onOpen: () => void }) {
+  const meta = ACCESS_META[p.access];
+  // Show live internships first; withdrawn/rejected ones after.
+  const enrollments = [...p.enrollments].sort((a, b) => Number(isLive(b)) - Number(isLive(a)));
+  return (
+    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}
+      className="flex cursor-pointer items-center gap-3 p-4 transition hover:bg-cream-2/60">
+      <Avatar profile={p.profile ?? { full_name: p.name, avatar_color: "#2a2a2a" }} size={44} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="truncate font-semibold">{p.name || p.email}</span>
+          {isMe && <span className="text-xs text-muted">(you)</span>}
+          <span className={cn("pill sm:hidden", meta.className)}>{meta.label}</span>
+        </div>
+        <div className="truncate text-sm text-muted">{p.email}{p.college && ` · ${p.college}`}</div>
+        {enrollments.length > 0 ? (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {enrollments.slice(0, 3).map((e) => (
+              <span key={e.id} className={cn("inline-flex max-w-full items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-[11px]", !isLive(e) && "opacity-60")}>
+                <span className={cn("h-2 w-2 shrink-0 rounded-full", ENROLLMENT_STATUS[e.withdrawn ? "withdrawn" : e.status]?.split(" ")[0] ?? "bg-cream-2")} />
+                <span className="truncate">{e.internship || "Internship"}</span>
               </span>
-              {canUse ? (
-                e.hub_status === "approved" ? (
-                  <span className="pill bg-ink text-lime">Using hub</span>
-                ) : e.hub_status === "rejected" ? (
-                  <span className="pill bg-red-100 text-red-700">Blocked in hub</span>
-                ) : (
-                  <span className="pill border border-line-strong text-muted">Not signed in yet</span>
-                )
-              ) : (
-                <span className="pill border border-line-strong text-muted">No hub access</span>
-              )}
-            </div>
+            ))}
+            {enrollments.length > 3 && <span className="text-[11px] text-muted">+{enrollments.length - 3} more</span>}
           </div>
-        );
-      })}
-      {list.length === 0 && <p className="px-4 py-12 text-center text-sm text-muted">No enrollments found.</p>}
+        ) : (
+          p.profile?.title && <div className="mt-0.5 truncate text-xs text-faint">{p.profile.title}</div>
+        )}
+      </div>
+      <div className="hidden shrink-0 items-center gap-2 sm:flex">
+        {p.access === "not_joined" && (
+          <a href={inviteMailto(p, hubUrl)} onClick={(e) => e.stopPropagation()} className="btn-outline btn-sm" title="Email them the hub link">
+            <Mail size={14} /> Invite
+          </a>
+        )}
+        <span className={cn("pill", meta.className)}>{meta.label}</span>
+      </div>
+      <ChevronRight size={18} className="shrink-0 text-faint" />
     </div>
   );
 }

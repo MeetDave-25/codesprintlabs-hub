@@ -1,11 +1,14 @@
 "use client";
 
-import { Download, OctagonAlert, Users, X } from "lucide-react";
+import { Download, Mail, OctagonAlert, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
+import { usePeople } from "@/components/hub/usePeople";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { Avatar, EmptyState, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { api } from "@/lib/api-client";
+import { inviteMailto, isLive, type Person } from "@/lib/people";
 import type { DailyReport, Profile } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
 
@@ -18,6 +21,8 @@ const RANGES = [
 
 interface InternRow {
   profile: Profile;
+  /** Approved on the website but never signed in to the hub (no reports possible yet). */
+  notJoined?: Person;
   count: number;
   hours: number;
   avg: number;
@@ -35,9 +40,10 @@ function csvCell(v: string | number) {
 
 export default function DashboardPage() {
   const { isStaff, profiles, profileMap, live } = useHub();
+  const { people } = usePeople();
+  const router = useRouter();
   const [days, setDays] = useState(7);
   const [reports, setReports] = useState<DailyReport[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
   const today = localDate();
   const from = addDays(today, -(days - 1));
 
@@ -71,12 +77,22 @@ export default function DashboardPage() {
       };
     })
     .sort((a, b) => Number(a.today) - Number(b.today) || b.hours - a.hours);
+  // Approved interns who never opened the hub still count as "missing" (listed last).
+  const notJoined: InternRow[] = (people ?? [])
+    .filter((p) => p.access === "not_joined")
+    .map((p) => ({
+      profile: { id: p.key, full_name: p.name, email: p.email, role: "intern", status: "pending",
+        title: p.enrollments.filter(isLive).map((e) => e.internship).join(", "), avatar_color: "#2a2a2a", created_at: "" },
+      notJoined: p, count: 0, hours: 0, avg: 0, last: null, today: false, blockers: 0, completed: 0, removed: 0,
+    }));
+  const allRows = [...rows, ...notJoined];
+  const internCount = allRows.length;
 
   const submittedToday = rows.filter((r) => r.today).length;
   const totalHours = reports.reduce((s, r) => s + r.hours, 0);
   const blockerCount = reports.filter((r) => r.blockers).length;
-  const feed = selected ? reports.filter((r) => r.user_id === selected) : reports;
-  const toggle = (id: string) => setSelected((s) => (s === id ? null : id));
+  const openIntern = (r: InternRow) => !r.notJoined && router.push(`/hub/interns/${r.profile.id}`);
+  const hubUrl = typeof window === "undefined" ? "" : window.location.origin;
 
   function exportCsv() {
     const header = ["Date", "Name", "Email", "Hours", "Completed", "In progress", "Removed", "Blockers", "Notes"];
@@ -94,7 +110,19 @@ export default function DashboardPage() {
   }
 
   const status = (r: InternRow) =>
-    r.today ? <span className="pill bg-lime text-ink">Submitted</span> : <span className="pill bg-amber-100 text-amber-900">Missing</span>;
+    r.notJoined ? (
+      <span className="pill border border-line-strong whitespace-nowrap text-muted">Not joined</span>
+    ) : r.today ? (
+      <span className="pill bg-lime text-ink">Submitted</span>
+    ) : (
+      <span className="pill bg-amber-100 text-amber-900">Missing</span>
+    );
+  const invite = (r: InternRow) =>
+    r.notJoined && (
+      <a href={inviteMailto(r.notJoined, hubUrl)} onClick={(e) => e.stopPropagation()} className="btn-outline btn-sm whitespace-nowrap" title="Email them the hub link">
+        <Mail size={14} /> Invite
+      </a>
+    );
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -118,44 +146,46 @@ export default function DashboardPage() {
             <p className="text-xs font-semibold text-cream/50 uppercase">Reported today</p>
             <p className="mt-2 text-4xl font-bold tracking-tight">
               <span className="text-lime">{submittedToday}</span>
-              <span className="text-cream/40"> / {interns.length}</span>
+              <span className="text-cream/40"> / {internCount}</span>
             </p>
             <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
-              <div className="h-full rounded-full bg-lime" style={{ width: `${interns.length ? (submittedToday / interns.length) * 100 : 0}%` }} />
+              <div className="h-full rounded-full bg-lime" style={{ width: `${internCount ? (submittedToday / internCount) * 100 : 0}%` }} />
             </div>
           </div>
-          <Stat label="Active interns" value={interns.length} />
+          <Stat label="Interns" value={internCount} sub={notJoined.length ? `${notJoined.length} not joined the hub yet` : `${interns.length} in the hub`} alert={notJoined.length > 0} />
           <Stat label="Hours logged" value={totalHours.toFixed(1)} sub={`${reports.length} reports`} />
           <Stat label="With blockers" value={blockerCount} alert={blockerCount > 0} />
         </div>
 
         <section>
-          <h2 className="eyebrow mb-3">Interns · tap to filter reports</h2>
-          {rows.length === 0 ? (
-            <EmptyState icon={<Users size={22} />} title="No approved interns yet" text="Approve sign-ups from Members." />
+          <h2 className="eyebrow mb-3">Interns · tap one to see all their reports</h2>
+          {allRows.length === 0 ? (
+            <EmptyState icon={<Users size={22} />} title="No approved interns yet" text="Approve internships on codesprintlabs.com and they appear here." />
           ) : (
             <>
               {/* Mobile / tablet cards */}
               <div className="grid gap-2 sm:grid-cols-2 lg:hidden">
-                {rows.map((r) => (
-                  <button key={r.profile.id} onClick={() => toggle(r.profile.id)}
-                    className={cn("card flex items-center gap-3 p-4 text-left transition", selected === r.profile.id && "border-ink ring-4 ring-lime/50")}>
+                {allRows.map((r) => (
+                  <div key={r.profile.id} role={r.notJoined ? undefined : "button"} onClick={() => openIntern(r)}
+                    className={cn("card flex items-center gap-3 p-4 text-left transition", r.notJoined ? "opacity-80" : "cursor-pointer hover:border-ink")}>
                     <Avatar profile={r.profile} size={42} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 font-semibold">
                         <span className="truncate">{r.profile.full_name}</span>
                         {r.blockers > 0 && <OctagonAlert size={15} className="shrink-0 text-orange-500" />}
                       </span>
-                      <span className="block text-sm text-muted">{r.hours.toFixed(1)} h · {r.count} reports · {r.completed} done</span>
+                      <span className="block truncate text-sm text-muted">
+                        {r.notJoined ? r.profile.title || r.profile.email : `${r.hours.toFixed(1)} h · ${r.count} reports · ${r.completed} done`}
+                      </span>
                     </span>
-                    {status(r)}
-                  </button>
+                    {r.notJoined ? invite(r) : status(r)}
+                  </div>
                 ))}
               </div>
 
               {/* Desktop table */}
-              <div className="card hidden overflow-hidden lg:block">
-                <table className="w-full text-sm">
+              <div className="card hidden overflow-x-auto lg:block">
+                <table className="w-full min-w-[760px] text-sm">
                   <thead className="border-b border-line text-left text-xs text-muted uppercase">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Intern</th>
@@ -169,14 +199,14 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {rows.map((r) => (
-                      <tr key={r.profile.id} onClick={() => toggle(r.profile.id)}
-                        className={cn("cursor-pointer transition hover:bg-cream-2/60", selected === r.profile.id && "bg-lime/25")}>
+                    {allRows.map((r) => (
+                      <tr key={r.profile.id} onClick={() => openIntern(r)}
+                        className={cn("transition", r.notJoined ? "text-muted" : "cursor-pointer hover:bg-cream-2/60")}>
                         <td className="px-5 py-3">
                           <div className="flex items-center gap-3">
                             <Avatar profile={r.profile} size={32} />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 font-medium">
+                            <div className="min-w-0 max-w-[300px]">
+                              <div className="flex items-center gap-1.5 font-medium text-ink">
                                 {r.profile.full_name}
                                 {r.blockers > 0 && <OctagonAlert size={14} className="text-orange-500" />}
                               </div>
@@ -185,12 +215,18 @@ export default function DashboardPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3">{status(r)}</td>
-                        <td className="px-4 py-3 text-right">{r.count}</td>
-                        <td className="px-4 py-3 text-right font-semibold">{r.hours.toFixed(1)}</td>
-                        <td className="px-4 py-3 text-right">{r.avg.toFixed(1)}</td>
-                        <td className="px-4 py-3 text-right">{r.completed}</td>
-                        <td className="px-4 py-3 text-right text-muted">{r.removed}</td>
-                        <td className="px-5 py-3 text-muted">{r.last ? formatDate(r.last) : "—"}</td>
+                        {r.notJoined ? (
+                          <td colSpan={6} className="px-5 py-3 text-right">{invite(r)}</td>
+                        ) : (
+                          <>
+                            <td className="px-4 py-3 text-right">{r.count}</td>
+                            <td className="px-4 py-3 text-right font-semibold">{r.hours.toFixed(1)}</td>
+                            <td className="px-4 py-3 text-right">{r.avg.toFixed(1)}</td>
+                            <td className="px-4 py-3 text-right">{r.completed}</td>
+                            <td className="px-4 py-3 text-right text-muted">{r.removed}</td>
+                            <td className="px-5 py-3 whitespace-nowrap text-muted">{r.last ? formatDate(r.last) : "—"}</td>
+                          </>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -201,19 +237,12 @@ export default function DashboardPage() {
         </section>
 
         <section>
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="eyebrow">
-              {selected ? `Reports · ${profileMap.get(selected)?.full_name}` : "All reports"} ({feed.length})
-            </h2>
-            {selected && (
-              <button className="btn-outline btn-sm" onClick={() => setSelected(null)}><X size={14} /> Clear</button>
-            )}
-          </div>
-          {feed.length === 0 ? (
+          <h2 className="eyebrow mb-3">All reports ({reports.length})</h2>
+          {reports.length === 0 ? (
             <p className="rounded-3xl border border-dashed border-line-strong py-12 text-center text-sm text-muted">No reports in this period.</p>
           ) : (
             <div className="grid gap-3 xl:grid-cols-2">
-              {feed.map((r) => <ReportCard key={r.id} report={r} showAuthor />)}
+              {reports.map((r) => <ReportCard key={r.id} report={r} showAuthor />)}
             </div>
           )}
         </section>

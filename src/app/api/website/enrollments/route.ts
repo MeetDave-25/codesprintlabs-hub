@@ -3,19 +3,24 @@ import { db } from "@/lib/server/db";
 import { listWebsiteEnrollments, mainSiteConfigured } from "@/lib/server/main-site";
 
 /**
- * Internship enrollments from codesprintlabs.com, with whether each person has
- * opened the hub yet. Mentors/admins only. Read-only.
+ * Internship enrollments from codesprintlabs.com, with each person's hub account
+ * (if they have opened the hub). Mentors/admins only; phone numbers for admins only. Read-only.
  */
 export const GET = handle(async () => {
-  await requireStaff();
+  const me = await requireStaff();
   if (!mainSiteConfigured()) return { configured: false, enrollments: [] };
   const [enrollments, linked] = await Promise.all([
     listWebsiteEnrollments(),
-    db()`select main_user_id::text as main_user_id, status from users where main_user_id is not null`,
+    db()`select id, main_user_id::text as main_user_id, status from users where main_user_id is not null`,
   ]);
-  const hub = new Map(linked.map((r) => [r.main_user_id as string, r.status as string]));
+  const hub = new Map(linked.map((r) => [r.main_user_id as string, r]));
   return {
     configured: true,
-    enrollments: enrollments.map((e) => ({ ...e, hub_status: hub.get(e.user_id) ?? null })),
+    enrollments: enrollments.map((e) => ({
+      ...e,
+      phone: me.role === "admin" ? e.phone : "",
+      hub_status: (hub.get(e.user_id)?.status as string | undefined) ?? null,
+      hub_user_id: (hub.get(e.user_id)?.id as string | undefined) ?? null,
+    })),
   };
 });

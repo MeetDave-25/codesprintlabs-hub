@@ -126,11 +126,17 @@ export interface WebsiteEnrollment {
   user_id: string;
   name: string;
   email: string;
+  phone: string;
+  college: string;
+  course: string;
   internship: string;
-  status: string; // pending | approved | rejected
+  domain: string;
+  status: string; // pending | approved | rejected | withdrawn
   withdrawn: boolean;
   applied_at: string;
   approved_at: string | null;
+  start_date: string | null;
+  end_date: string | null;
 }
 
 /** Enrollment list for the hub's Members page (mentors/admins only). */
@@ -138,9 +144,14 @@ export async function listWebsiteEnrollments(): Promise<WebsiteEnrollment[]> {
   const rows = await mainDb()`
     select e.id::text as id, coalesce(e."userId", '') as user_id,
            coalesce(u.name, e."studentName", '') as name, coalesce(u.email, e."studentEmail", '') as email,
-           coalesce(nullif(e."internshipTitle", ''), i.title, '') as internship, coalesce(e.status, 'pending') as status,
-           (coalesce(e."withdrawalStatus", '') = 'approved') as withdrawn,
-           e.created_at as applied_at, e."approvedAt" as approved_at
+           coalesce(e."studentPhone", '') as phone,
+           coalesce(nullif(e."studentCollegeName", ''), nullif(e."studentUniversity", ''), nullif(e."organizationName", ''), '') as college,
+           coalesce(e."studentCourse", '') as course,
+           coalesce(nullif(e."internshipTitle", ''), i.title, '') as internship, coalesce(e."internshipDomain", '') as domain,
+           coalesce(e.status, 'pending') as status,
+           (coalesce(e."withdrawalStatus", '') = 'approved' or e.status = 'withdrawn') as withdrawn,
+           e.created_at as applied_at, e."approvedAt" as approved_at,
+           e."startDate" as start_date, coalesce(e."endDate", e."plannedEndDate") as end_date
     from enrollment_requests e
     left join users u on u.id::text = e."userId"
     left join internships i on i.id::text = e."internshipId"

@@ -73,7 +73,7 @@ export function ReportCard({
   }
 
   return (
-    <article className="card overflow-hidden">
+    <article className="card @container overflow-hidden">
       <header className="flex items-center gap-3 p-5 pb-0">
         {showAuthor && <Avatar profile={author} size={40} />}
         <div className="min-w-0 flex-1">
@@ -85,7 +85,8 @@ export function ReportCard({
         </span>
       </header>
 
-      <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
+      {/* Columns follow the card's own width (container query), not the screen's. */}
+      <div className="grid gap-4 p-5 @lg:grid-cols-2 @3xl:grid-cols-3">
         <TaskList icon={<CircleCheck size={14} className="text-green-600" />} title="Completed" items={report.completed} />
         <TaskList icon={<CircleDashed size={14} className="text-cyan-600" />} title="In progress" items={report.in_progress} />
         <TaskList icon={<CircleSlash size={14} className="text-red-500" />} title="Removed" items={report.removed} strike />
