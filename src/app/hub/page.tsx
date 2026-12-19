@@ -22,7 +22,7 @@ function streak(reports: DailyReport[], today: string): number {
 }
 
 export default function HomePage() {
-  const { me, channels } = useHub();
+  const { me, channels, live } = useHub();
   const [reports, setReports] = useState<DailyReport[] | null>(null);
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const today = localDate();
@@ -30,7 +30,7 @@ export default function HomePage() {
   useEffect(() => {
     api<{ reports: DailyReport[] }>(`/api/reports?user=${me.id}&from=${addDays(today, -60)}`).then((r) => setReports(r.reports));
     api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
-  }, [me.id, today]);
+  }, [me.id, today, live.reports, live.tasks]);
 
   if (!reports || !tasks) return <Spinner />;
 

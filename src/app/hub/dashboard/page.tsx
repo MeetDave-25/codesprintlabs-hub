@@ -34,7 +34,7 @@ function csvCell(v: string | number) {
 }
 
 export default function DashboardPage() {
-  const { isStaff, profiles, profileMap } = useHub();
+  const { isStaff, profiles, profileMap, live } = useHub();
   const [days, setDays] = useState(7);
   const [reports, setReports] = useState<DailyReport[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -48,7 +48,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [from, today, isStaff]);
+  }, [from, today, isStaff, live.reports]);
 
   if (!isStaff) return <div className="p-8 text-sm text-muted">This page is for mentors and admins.</div>;
   if (!reports) return <Spinner />;

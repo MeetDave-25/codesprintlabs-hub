@@ -12,7 +12,7 @@ import type { Task, TaskStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export default function TasksPage() {
-  const { me, isStaff, profileMap } = useHub();
+  const { me, isStaff, profileMap, live } = useHub();
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [filter, setFilter] = useState<string>(isStaff ? "all" : "mine");
   const [mobileCol, setMobileCol] = useState<TaskStatus>("todo");
@@ -22,7 +22,7 @@ export default function TasksPage() {
 
   useEffect(() => {
     api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks));
-  }, []);
+  }, [live.tasks]); // re-fetch whenever anyone changes a task
 
   async function move(id: string, status: TaskStatus) {
     const before = tasks;

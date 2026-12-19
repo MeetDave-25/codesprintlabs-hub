@@ -31,7 +31,7 @@ const WEBSITE_STATUS: Record<string, string> = {
 };
 
 export default function MembersPage() {
-  const { me, isStaff, isAdmin, profiles, refreshProfiles } = useHub();
+  const { me, isStaff, isAdmin, profiles, refreshProfiles, live } = useHub();
   const [tab, setTab] = useState<Tab>("website");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export default function MembersPage() {
         setEnrollments(r.enrollments);
       })
       .catch(() => setEnrollments([]));
-  }, [isStaff]);
+  }, [isStaff, live.users]);
 
   if (!isStaff) return <div className="p-8 text-sm text-muted">This page is for mentors and admins.</div>;
 

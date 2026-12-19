@@ -3,7 +3,7 @@
 A Slack-style workspace for CodeSprintLabs interns and mentors:
 
 - **Daily reports**: hours worked, tasks completed, in progress, and removed/dropped, plus blockers and notes. One report per day; submitting again updates it. Each new report is posted to `#daily-reports` automatically.
-- **Channels and DMs**: team chat that checks for new messages every 3 seconds, with unread dots, edit/delete, and links. Only mentors and admins can post in `#announcements`.
+- **Channels and DMs**: real-time team chat. Messages show up instantly, with unread dots, edit/delete, and links. Only mentors and admins can post in `#announcements`.
 - **Task board**: To do, In progress, Done, and Removed columns, with drag and drop. Mentors assign tasks; interns move their own.
 - **Mentor dashboard**: hours per intern, who is missing today's report, blockers, report feedback/comments, and CSV export.
 - **Members**: sign-in uses codesprintlabs.com accounts. Admins see every website enrollment and its hub status, and can block, unblock, or change roles.
@@ -36,6 +36,16 @@ There is no sign-up in the hub. People sign in with the **same email and passwor
 Access is re-checked at most every 10 minutes, so approving or withdrawing someone on the website takes effect in the hub on its own. Hub admins can still **block** someone in the hub (this wins over the website) or make them a mentor under **Members**.
 
 A hub-only admin account (made with `ADMIN_EMAIL=... ADMIN_PASSWORD=... node scripts/create-admin.mjs`) can always sign in as a fallback.
+
+## Real-time updates
+
+There is no polling. Postgres triggers announce every change with `pg_notify('hub_events', …)` (see `db/schema.sql`), and `/api/live` LISTENs and streams it to each open tab as Server-Sent Events. This works on Vercel, with no extra service:
+
+- New, edited, and deleted messages are pushed as they happen. Your own message shows the moment you press Enter, and turns solid once it's saved.
+- Changes to tasks, reports, comments, channels, and members tell the open pages to re-fetch, so nothing needs a manual refresh.
+- Each stream lasts about 4.5 minutes (the serverless time limit), then the browser reconnects with `?since=` and catches up on anything it missed. If streaming is blocked, it falls back to polling every 10 seconds.
+- LISTEN needs Neon's **direct** (non-pooler) connection. The hub derives it from `DATABASE_URL` by dropping `-pooler`, or uses `DATABASE_URL_UNPOOLED` if that's set. Each open tab holds one connection.
+- `vercel.json` pins the functions to `sin1` (Singapore), next to the database, so each query takes milliseconds instead of a round trip across the ocean.
 
 ## Roles
 

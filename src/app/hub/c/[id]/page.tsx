@@ -12,6 +12,16 @@ import { api } from "@/lib/api-client";
 import type { Message } from "@/lib/types";
 import { dayLabel, localDate } from "@/lib/utils";
 
+let tempSeq = 0; // ids for not-yet-saved messages
+
+const byCreated = (a: Message, b: Message) => a.created_at.localeCompare(b.created_at);
+
+/** Drop the first still-sending placeholder with this text (its saved copy just arrived). */
+function withoutPlaceholder(list: Message[], body: string) {
+  const i = list.findIndex((x) => x.pending && x.body === body);
+  return i < 0 ? list : [...list.slice(0, i), ...list.slice(i + 1)];
+}
+
 export default function ConversationPage() {
   const { id } = useParams<{ id: string }>();
   const { channels, setActiveChannel, onMessage, me, profileMap, channelLabel, dmPartner, isAdmin, isStaff } = useHub();
@@ -21,7 +31,6 @@ export default function ConversationPage() {
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -64,10 +73,12 @@ export default function ConversationPage() {
             next[i] = m;
             return next;
           }
-          return [...prev, m].sort((a, b) => a.created_at.localeCompare(b.created_at));
+          // My own message can arrive live before the send request returns: swap out its placeholder.
+          const rest = m.user_id === me.id ? withoutPlaceholder(prev, m.body) : prev;
+          return [...rest, m].sort(byCreated);
         });
       }),
-    [id, onMessage],
+    [id, onMessage, me.id],
   );
 
   // Stay pinned to the newest message unless the user scrolled up.
@@ -98,20 +109,39 @@ export default function ConversationPage() {
     setHasMore(res.hasMore);
   }
 
-  async function send() {
+  function send() {
     const text = draft.trim();
-    if (!text || sending) return;
-    setSending(true);
+    if (!text) return;
+    setDraft("");
+    stickToBottom.current = true;
+    const now = new Date().toISOString();
+    const temp: Message = {
+      id: `tmp-${++tempSeq}`,
+      channel_id: id, user_id: me.id, body: text,
+      created_at: now, edited_at: null, updated_at: now, pending: true,
+    };
+    setMessages((prev) => (prev ? [...prev, temp] : prev));
+    deliver(temp);
+  }
+
+  /** Save a placeholder message on the server; it shows instantly and turns solid when saved. */
+  async function deliver(temp: Message) {
     try {
-      const { message } = await api<{ message: Message }>(`/api/channels/${id}/messages`, { body: { body: text } });
-      setDraft("");
-      stickToBottom.current = true;
-      setMessages((prev) => (prev && !prev.some((x) => x.id === message.id) ? [...prev, message] : prev));
-    } catch (err) {
-      alert((err as Error).message);
-    } finally {
-      setSending(false);
+      const { message } = await api<{ message: Message }>(`/api/channels/${id}/messages`, { body: { body: temp.body } });
+      setMessages((prev) => {
+        if (!prev) return prev;
+        const rest = prev.filter((x) => x.id !== temp.id);
+        return rest.some((x) => x.id === message.id) ? rest : [...rest, message].sort(byCreated);
+      });
+    } catch {
+      setMessages((prev) => prev?.map((x) => (x.id === temp.id ? { ...x, pending: false, failed: true } : x)) ?? prev);
     }
+  }
+
+  function retry(m: Message) {
+    const again = { ...m, pending: true, failed: false };
+    setMessages((prev) => prev?.map((x) => (x.id === m.id ? again : x)) ?? prev);
+    deliver(again);
   }
 
   async function saveEdit() {
@@ -123,6 +153,10 @@ export default function ConversationPage() {
   }
 
   async function remove(m: Message) {
+    if (m.failed) {
+      setMessages((prev) => prev?.filter((x) => x.id !== m.id) ?? prev);
+      return;
+    }
     if (!confirm("Delete this message?")) return;
     await api(`/api/messages/${m.id}`, { method: "DELETE" });
     setMessages((prev) => prev?.filter((x) => x.id !== m.id) ?? prev);
@@ -194,6 +228,7 @@ export default function ConversationPage() {
                 editing={editing?.id === m.id}
                 onStartEdit={() => setEditing({ id: m.id, body: m.body })}
                 onDelete={() => remove(m)}
+                onRetry={() => retry(m)}
                 editor={
                   <div className="mt-1" onClick={(e) => e.stopPropagation()}>
                     <textarea className="input min-h-20" value={editing?.body ?? ""} autoFocus
@@ -223,7 +258,6 @@ export default function ConversationPage() {
               value={draft}
               onChange={setDraft}
               onSend={send}
-              disabled={sending}
               placeholder={channel.is_dm ? `Message ${partner?.full_name ?? ""}` : `Message #${channel.name}`}
             />
             <p className="mt-1.5 hidden pl-4 text-[11px] text-faint sm:block">Enter to send · Shift + Enter for a new line</p>

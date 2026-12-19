@@ -6,6 +6,10 @@ import type { Channel, Message, Profile } from "@/lib/types";
 
 type Listener = (m: Message) => void;
 
+/** Kinds of data the live stream says to re-fetch. */
+export type LiveKind = "tasks" | "reports" | "channels" | "users";
+type LiveVersions = Record<LiveKind, number>;
+
 interface HubState {
   me: Profile;
   isStaff: boolean;
@@ -18,14 +22,15 @@ interface HubState {
   refreshChannels: () => Promise<void>;
   refreshProfiles: () => Promise<void>;
   setMe: (p: Profile) => void;
-  /** Subscribe to new / edited / deleted messages from the poller. */
+  /** Subscribe to new / edited / deleted messages from the live stream. */
   onMessage: (fn: Listener) => () => void;
+  /** Bumps whenever that kind of data changes anywhere: add it to an effect's deps to re-fetch. */
+  live: LiveVersions;
   channelLabel: (c: Channel) => string;
   dmPartner: (c: Channel) => Profile | undefined;
 }
 
 const HubContext = createContext<HubState | null>(null);
-const POLL_MS = 3000;
 
 export function useHub(): HubState {
   const ctx = useContext(HubContext);
@@ -38,6 +43,7 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [unread, setUnread] = useState<Set<string>>(new Set());
+  const [live, setLive] = useState<LiveVersions>({ tasks: 0, reports: 0, channels: 0, users: 0 });
   const activeRef = useRef<string | null>(null);
   const listeners = useRef(new Set<Listener>());
   const channelIds = useRef(new Set<string>());
@@ -64,44 +70,100 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
       .catch(() => {});
   }, []);
 
-  // Poll for chat changes (new / edited / deleted messages) in every channel I can see.
+  // Real-time: one Server-Sent Events stream per tab (/api/live) pushes every
+  // message change and "re-fetch" pings. If it drops, we reconnect with ?since=
+  // so nothing is missed, and a slow fallback poll covers networks that block it.
   useEffect(() => {
-    let since: string | null = null;
+    let since: string | null = new Date(Date.now() - 15_000).toISOString();
+    let es: EventSource | null = null;
+    let connected = false;
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
+    let failures = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const bumpTimers: Partial<Record<LiveKind, ReturnType<typeof setTimeout>>> = {};
 
-    async function tick() {
-      if (stopped) return;
-      if (document.visibilityState === "visible" || since === null) {
-        try {
-          const qs: string = since ? `?since=${encodeURIComponent(since)}` : "";
-          const res = await api<{ messages: Message[]; now: string }>(`/api/sync${qs}`);
-          since = res.now;
-          let newChannel = false;
-          for (const m of res.messages) {
-            if (seen.current.get(m.id) === m.updated_at) continue; // overlap window duplicate
-            const isNew = !seen.current.has(m.id) && !m.edited_at && !m.deleted;
-            seen.current.set(m.id, m.updated_at);
-            listeners.current.forEach((fn) => fn(m));
-            if (!channelIds.current.has(m.channel_id)) newChannel = true;
-            if (isNew && m.channel_id !== activeRef.current && m.user_id !== me.id) {
-              setUnread((prev) => (prev.has(m.channel_id) ? prev : new Set(prev).add(m.channel_id)));
-            }
-          }
-          if (seen.current.size > 2000) seen.current.clear();
-          if (newChannel) refreshChannels().catch(() => {}); // someone opened a DM with me
-        } catch {
-          // network hiccup — try again next tick
-        }
+    function dispatch(m: Message) {
+      if (seen.current.get(m.id) === m.updated_at) return; // duplicate from catch-up overlap
+      const isNew = !seen.current.has(m.id) && !m.edited_at && !m.deleted;
+      seen.current.set(m.id, m.updated_at);
+      if (seen.current.size > 2000) seen.current.clear();
+      listeners.current.forEach((fn) => fn(m));
+      if (!channelIds.current.has(m.channel_id)) refreshChannels().catch(() => {}); // someone opened a DM with me
+      if (isNew && m.channel_id !== activeRef.current && m.user_id !== me.id) {
+        setUnread((prev) => (prev.has(m.channel_id) ? prev : new Set(prev).add(m.channel_id)));
       }
-      timer = setTimeout(tick, POLL_MS);
     }
-    tick();
+
+    function bump(kind: LiveKind) {
+      // Coalesce bursts (e.g. a report insert also posts a message) into one re-fetch.
+      clearTimeout(bumpTimers[kind]);
+      bumpTimers[kind] = setTimeout(() => {
+        if (kind === "channels") refreshChannels().catch(() => {});
+        if (kind === "users") refreshProfiles().catch(() => {});
+        setLive((prev) => ({ ...prev, [kind]: prev[kind] + 1 }));
+      }, 250);
+    }
+
+    function connect() {
+      if (stopped) return;
+      clearTimeout(retry);
+      es?.close();
+      const source = new EventSource(`/api/live${since ? `?since=${encodeURIComponent(since)}` : ""}`);
+      es = source;
+      source.onmessage = (e) => {
+        let ev: { t: string; now?: string; m?: Message };
+        try {
+          ev = JSON.parse(e.data);
+        } catch {
+          return;
+        }
+        if (ev.t === "message" && ev.m) dispatch(ev.m);
+        else if (ev.t === "ready" || ev.t === "tick") {
+          connected = true;
+          failures = 0;
+          if (ev.now) since = ev.now;
+        } else if (ev.t === "tasks" || ev.t === "reports" || ev.t === "channels" || ev.t === "users") bump(ev.t);
+      };
+      source.onerror = () => {
+        // Server ended the stream (normal every few minutes) or the network dropped.
+        source.close();
+        if (es !== source || stopped) return;
+        const wasConnected = connected;
+        connected = false;
+        failures = wasConnected ? 0 : failures + 1;
+        retry = setTimeout(connect, wasConnected ? 200 : Math.min(1000 * 2 ** failures, 15_000));
+      };
+    }
+
+    // Fallback: while the stream is down, poll so chat still updates (and 401s redirect to login).
+    const fallback = setInterval(async () => {
+      if (connected || stopped || document.visibilityState !== "visible") return;
+      try {
+        const qs: string = since ? `?since=${encodeURIComponent(since)}` : "";
+        const res = await api<{ messages: Message[]; now: string }>(`/api/sync${qs}`);
+        since = res.now;
+        res.messages.forEach(dispatch);
+      } catch {
+        // offline: try again later
+      }
+    }, 10_000);
+
+    // Phones suspend background tabs: reconnect as soon as the hub is visible again.
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && !connected) connect();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    connect();
+
     return () => {
       stopped = true;
-      clearTimeout(timer);
+      clearTimeout(retry);
+      clearInterval(fallback);
+      Object.values(bumpTimers).forEach(clearTimeout);
+      document.removeEventListener("visibilitychange", onVisible);
+      es?.close();
     };
-  }, [me.id, refreshChannels]);
+  }, [me.id, refreshChannels, refreshProfiles]);
 
   const setActiveChannel = useCallback((id: string | null) => {
     activeRef.current = id;
@@ -159,6 +221,7 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
     refreshProfiles,
     setMe,
     onMessage,
+    live,
     channelLabel,
     dmPartner,
   };

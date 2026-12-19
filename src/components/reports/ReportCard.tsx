@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, CircleCheck, CircleDashed, CircleSlash, Clock, MessageCircle, OctagonAlert, Pencil, Send, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { Avatar } from "@/components/ui";
 import { api } from "@/lib/api-client";
@@ -38,12 +38,21 @@ export function ReportCard({
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
-  const { profileMap } = useHub();
+  const { profileMap, live } = useHub();
   const author = profileMap.get(report.user_id);
   const [comments, setComments] = useState<ReportComment[] | null>(null);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [count, setCount] = useState(report.comment_count ?? 0);
+
+  // Live: new comments from others show up while the thread is open.
+  useEffect(() => {
+    if (!open || !live.reports) return;
+    api<{ comments: ReportComment[] }>(`/api/reports/${report.id}/comments`).then((r) => {
+      setComments(r.comments);
+      setCount(r.comments.length);
+    });
+  }, [live.reports, open, report.id]);
 
   async function toggle() {
     const next = !open;

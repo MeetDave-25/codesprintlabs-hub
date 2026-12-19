@@ -34,6 +34,9 @@ export interface Message {
   edited_at: string | null;
   deleted?: boolean;
   updated_at: string;
+  /** Client-only: shown instantly while the server saves it / saving failed. */
+  pending?: boolean;
+  failed?: boolean;
 }
 
 export interface DailyReport {

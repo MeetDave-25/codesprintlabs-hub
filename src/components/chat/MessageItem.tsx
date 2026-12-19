@@ -17,6 +17,7 @@ export function MessageItem({
   editing,
   onStartEdit,
   onDelete,
+  onRetry,
   editor,
 }: {
   message: Message;
@@ -29,10 +30,12 @@ export function MessageItem({
   editing: boolean;
   onStartEdit: () => void;
   onDelete: () => void;
+  onRetry?: () => void;
   editor: React.ReactNode;
 }) {
   const bot = m.user_id === null;
-  const hasActions = (canEdit || canDelete) && !editing;
+  const local = m.pending || m.failed; // not saved on the server yet
+  const hasActions = (canEdit || canDelete) && !editing && !local;
 
   return (
     <div
@@ -42,6 +45,7 @@ export function MessageItem({
         grouped ? "py-0.5" : "mt-3 py-1.5",
         selected ? "bg-cream-2" : "hover:bg-paper/80",
         bot && !grouped && "my-3 border border-line bg-paper py-3",
+        m.pending && "opacity-60",
       )}
     >
       <div className="w-9 shrink-0">
@@ -66,6 +70,14 @@ export function MessageItem({
           <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap">
             <RichText text={m.body} />
             {m.edited_at && <span className="ml-1 text-xs text-faint">(edited)</span>}
+          </p>
+        )}
+        {m.failed && (
+          <p className="mt-0.5 text-xs font-medium text-red-700">
+            Not sent.{" "}
+            <button className="underline" onClick={(e) => { e.stopPropagation(); onRetry?.(); }}>Try again</button>
+            {" · "}
+            <button className="underline" onClick={(e) => { e.stopPropagation(); onDelete(); }}>Remove</button>
           </p>
         )}
       </div>

@@ -157,6 +157,53 @@ drop trigger if exists daily_reports_post on daily_reports;
 create trigger daily_reports_post after insert on daily_reports
   for each row execute function post_report_to_channel();
 
+-- ---------- Real-time events -----------------------------------------
+-- Every change is announced on the `hub_events` channel (pg_notify). The
+-- /api/live stream LISTENs and pushes it to open browsers instantly.
+create or replace function notify_message() returns trigger language plpgsql as $$
+begin
+  perform pg_notify('hub_events', json_build_object('t', 'message', 'id', new.id, 'c', new.channel_id)::text);
+  return null;
+end $$;
+
+drop trigger if exists messages_notify on messages;
+create trigger messages_notify after insert or update on messages
+  for each row execute function notify_message();
+
+-- Statement-level "something changed" pings: clients re-fetch what they show.
+create or replace function notify_kind() returns trigger language plpgsql as $$
+begin
+  perform pg_notify('hub_events', json_build_object('t', tg_argv[0])::text);
+  return null;
+end $$;
+
+drop trigger if exists tasks_notify on tasks;
+create trigger tasks_notify after insert or update or delete on tasks
+  for each statement execute function notify_kind('tasks');
+drop trigger if exists daily_reports_notify on daily_reports;
+create trigger daily_reports_notify after insert or update or delete on daily_reports
+  for each statement execute function notify_kind('reports');
+drop trigger if exists report_comments_notify on report_comments;
+create trigger report_comments_notify after insert or update or delete on report_comments
+  for each statement execute function notify_kind('reports');
+drop trigger if exists channels_notify on channels;
+create trigger channels_notify after insert or update or delete on channels
+  for each statement execute function notify_kind('channels');
+drop trigger if exists channel_members_notify on channel_members;
+create trigger channel_members_notify after insert or update or delete on channel_members
+  for each statement execute function notify_kind('channels');
+-- Users: only changes people can see (not the periodic website re-check stamp).
+drop trigger if exists users_notify on users;
+drop trigger if exists users_notify_insdel on users;
+create trigger users_notify_insdel after insert or delete on users
+  for each statement execute function notify_kind('users');
+drop trigger if exists users_notify_upd on users;
+create trigger users_notify_upd after update on users
+  for each row when (
+    (old.full_name, old.role, old.status, old.title, old.avatar_color)
+    is distinct from (new.full_name, new.role, new.status, new.title, new.avatar_color)
+  ) execute function notify_kind('users');
+
 -- ---------- Seed channels --------------------------------------------
 insert into channels (name, description) values
   ('general',       'Company-wide chat for everyone'),

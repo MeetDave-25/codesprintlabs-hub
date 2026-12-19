@@ -11,7 +11,7 @@ import type { DailyReport, Task } from "@/lib/types";
 import { addDays, formatDate, localDate } from "@/lib/utils";
 
 export default function ReportsPage() {
-  const { me, isAdmin } = useHub();
+  const { me, isAdmin, live } = useHub();
   const [reports, setReports] = useState<DailyReport[] | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [form, setForm] = useState<ReportFormState>(() => emptyReport(localDate()));
@@ -32,6 +32,16 @@ export default function ReportsPage() {
     });
     api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
   }, [historyUrl, me.id]);
+
+  // Live: keep history and my tasks fresh (without touching the form being edited).
+  useEffect(() => {
+    if (!live.reports) return;
+    api<{ reports: DailyReport[] }>(historyUrl).then((r) => setReports(r.reports));
+  }, [live.reports, historyUrl]);
+  useEffect(() => {
+    if (!live.tasks) return;
+    api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
+  }, [live.tasks, me.id]);
 
   const existing = reports?.find((r) => r.report_date === form.report_date);
 
