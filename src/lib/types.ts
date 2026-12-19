@@ -12,6 +12,8 @@ export interface Profile {
   title: string;
   avatar_color: string;
   created_at: string;
+  /** Signed in through a codesprintlabs.com account. */
+  linked?: boolean;
 }
 
 export interface Channel {

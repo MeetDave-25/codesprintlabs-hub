@@ -1,6 +1,7 @@
 import { ArrowUpRight, Check, ClipboardList, Flame, KanbanSquare, LayoutDashboard, MessagesSquare } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/brand/Logo";
+import { SITE } from "@/lib/site";
 
 const features = [
   { icon: ClipboardList, title: "Daily reports", text: "Hours worked, tasks completed, in progress and removed — logged in under a minute." },
@@ -17,7 +18,7 @@ export default function Home() {
           <Logo />
           <nav className="flex items-center gap-1 sm:gap-2">
             <Link href="/login" className="btn-ghost btn-sm">Sign in</Link>
-            <Link href="/signup" className="btn-lime btn-sm">Get started</Link>
+            <a href={SITE.register} className="btn-lime btn-sm">Get started</a>
           </nav>
         </div>
       </header>
@@ -38,14 +39,14 @@ export default function Home() {
             completed, track tasks and talk to your mentor — all in one place.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link href="/signup" className="btn-primary h-12 pr-2 pl-6">
-              Join as an intern
+            <Link href="/login" className="btn-primary h-12 pr-2 pl-6">
+              Sign in with CodeSprint Labs
               <span className="grid h-8 w-8 place-items-center rounded-full bg-lime text-ink"><ArrowUpRight size={17} /></span>
             </Link>
-            <Link href="/login" className="btn-outline h-12">I already have an account</Link>
+            <a href={SITE.internships} className="btn-outline h-12">Apply for an internship</a>
           </div>
           <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-muted">
-            {["Daily hour tracking", "Mentor feedback", "Works on your phone"].map((t) => (
+            {["Same login as codesprintlabs.com", "Daily hour tracking", "Works on your phone"].map((t) => (
               <li key={t} className="inline-flex items-center gap-1.5">
                 <span className="grid h-4 w-4 place-items-center rounded-full bg-lime"><Check size={10} strokeWidth={3.5} /></span>
                 {t}

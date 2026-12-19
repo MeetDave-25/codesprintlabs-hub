@@ -1,11 +1,11 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Alert } from "@/components/ui";
 import { api } from "@/lib/api-client";
+import { SITE } from "@/lib/site";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -29,7 +29,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthCard title={<>Welcome <em>back.</em></>} subtitle="Sign in to your CodeSprint Labs workspace.">
+    <AuthCard title={<>Welcome <em>back.</em></>} subtitle="Use your codesprintlabs.com email and password. Only interns with an approved internship can sign in.">
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
           <label className="label" htmlFor="email">Email</label>
@@ -47,8 +47,12 @@ export default function LoginPage() {
         </button>
       </form>
       <p className="mt-8 text-center text-sm text-muted">
-        New intern?{" "}
-        <Link href="/signup" className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4">Create an account</Link>
+        No account yet?{" "}
+        <a href={SITE.register} className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4">Register on codesprintlabs.com</a>
+      </p>
+      <p className="mt-2 text-center text-sm text-muted">
+        Forgot your password?{" "}
+        <a href={SITE.login} className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4">Reset it on the website</a>
       </p>
     </AuthCard>
   );

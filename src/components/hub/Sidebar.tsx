@@ -13,9 +13,8 @@ import type { SheetName } from "./HubShell";
 
 /** Desktop sidebar (lg and up). Dark, like the "lab" sections of codesprintlabs.com. */
 export function Sidebar({ openSheet }: { openSheet: (s: SheetName) => void }) {
-  const { me, isStaff, profiles } = useHub();
+  const { me, isStaff } = useHub();
   const pathname = usePathname();
-  const pending = isStaff ? profiles.filter((p) => p.status === "pending").length : 0;
 
   return (
     <aside className="hidden w-[272px] shrink-0 flex-col bg-ink lg:flex">
@@ -39,9 +38,6 @@ export function Sidebar({ openSheet }: { openSheet: (s: SheetName) => void }) {
               >
                 <Icon size={18} strokeWidth={2} />
                 {n.label}
-                {n.href === "/hub/members" && pending > 0 && (
-                  <span className={cn("pill ml-auto px-2", active ? "bg-ink text-lime" : "bg-lime text-ink")}>{pending}</span>
-                )}
               </Link>
             );
           })}

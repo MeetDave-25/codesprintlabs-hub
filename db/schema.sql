@@ -30,6 +30,11 @@ create table if not exists users (
 );
 create unique index if not exists users_email_key on users (lower(email));
 
+-- Link to the main website (codesprintlabs.com) account. Access is granted from there.
+alter table users add column if not exists main_user_id    bigint;
+alter table users add column if not exists main_checked_at timestamptz;
+create unique index if not exists users_main_user_id_key on users (main_user_id);
+
 -- ---------- Channels & messages --------------------------------------
 create table if not exists channels (
   id          uuid primary key default gen_random_uuid(),

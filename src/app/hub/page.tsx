@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ArrowUpRight, Check, Flame, Hash, KanbanSquare, Users } from "lucide-react";
+import { ArrowUpRight, Check, Flame, Hash, KanbanSquare } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
@@ -22,7 +22,7 @@ function streak(reports: DailyReport[], today: string): number {
 }
 
 export default function HomePage() {
-  const { me, isStaff, profiles, channels } = useHub();
+  const { me, channels } = useHub();
   const [reports, setReports] = useState<DailyReport[] | null>(null);
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const today = localDate();
@@ -42,7 +42,6 @@ export default function HomePage() {
   const days = streak(reports, today);
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const pending = profiles.filter((p) => p.status === "pending").length;
   const popular = channels.filter((c) => !c.is_dm).slice(0, 4);
   const maxH = Math.max(8, ...week.map((d) => reports.find((r) => r.report_date === d)?.hours ?? 0));
 
@@ -55,15 +54,6 @@ export default function HomePage() {
         </h1>
       </div>
 
-      {isStaff && pending > 0 && (
-        <Link href="/hub/members" className="flex items-center gap-3 rounded-3xl bg-ink p-4 text-cream transition hover:bg-ink-800">
-          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-lime text-ink"><Users size={19} /></span>
-          <span className="flex-1 text-sm">
-            <b>{pending}</b> new {pending === 1 ? "person is" : "people are"} waiting for approval
-          </span>
-          <ArrowRight size={18} className="text-lime" />
-        </Link>
-      )}
 
       <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
         {/* Today's report — the primary action */}

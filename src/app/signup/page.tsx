@@ -1,61 +1,32 @@
-"use client";
-
-import { ArrowRight } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 import { AuthCard } from "@/components/auth/AuthCard";
-import { Alert } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { SITE } from "@/lib/site";
 
+const steps = [
+  "Create your free account on codesprintlabs.com",
+  "Apply for an internship",
+  "Once it's approved, sign in here with the same email and password",
+];
+
+/** Accounts are created on the main website; the hub only signs people in. */
 export default function SignupPage() {
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      await api("/api/auth/signup", { body: { fullName, email, password } });
-      window.location.href = "/hub";
-    } catch (err) {
-      setError((err as Error).message);
-      setLoading(false);
-    }
-  }
-
   return (
-    <AuthCard title={<>Start your <em>internship.</em></>} subtitle="Create your account — a mentor will approve it shortly.">
-      <form onSubmit={onSubmit} className="space-y-4">
-        <div>
-          <label className="label" htmlFor="name">Full name</label>
-          <input id="name" required className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
-        </div>
-        <div>
-          <label className="label" htmlFor="email">Email</label>
-          <input id="email" type="email" inputMode="email" required className="input" value={email}
-            onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" />
-        </div>
-        <div>
-          <label className="label" htmlFor="password">Password</label>
-          <input id="password" type="password" required minLength={8} className="input" value={password}
-            onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-          <p className="hint">At least 8 characters</p>
-        </div>
-        {error && <Alert tone="error">{error}</Alert>}
-        <button className="btn-primary w-full" disabled={loading}>
-          {loading ? "Creating account…" : <>Create account <ArrowRight size={17} /></>}
-        </button>
-      </form>
-      <p className="mt-8 text-center text-sm text-muted">
-        Already have an account?{" "}
+    <AuthCard title={<>Join on <em>codesprintlabs.com.</em></>} subtitle="Your Intern Hub account is your CodeSprint Labs account.">
+      <ol className="space-y-3">
+        {steps.map((s, i) => (
+          <li key={s} className="flex items-start gap-3">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-lime text-sm font-bold">{i + 1}</span>
+            <span className="pt-0.5 text-[15px]">{s}</span>
+          </li>
+        ))}
+      </ol>
+      <a href={SITE.register} className="btn-primary mt-8 w-full pr-2 pl-6">
+        Create account on codesprintlabs.com
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-lime text-ink"><ArrowUpRight size={17} /></span>
+      </a>
+      <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-sm text-muted">
+        <Check size={15} /> Already approved?{" "}
         <Link href="/login" className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4">Sign in</Link>
       </p>
     </AuthCard>

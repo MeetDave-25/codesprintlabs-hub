@@ -156,8 +156,7 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
 
 /** Mobile "More" menu: staff pages, profile, log out. */
 export function MenuSheet({ onClose, openSheet }: { onClose: () => void; openSheet: (s: SheetName) => void }) {
-  const { me, isStaff, profiles } = useHub();
-  const pending = profiles.filter((p) => p.status === "pending").length;
+  const { me, isStaff } = useHub();
   const items = NAV.filter((n) => n.staffOnly && isStaff);
 
   return (
@@ -179,7 +178,6 @@ export function MenuSheet({ onClose, openSheet }: { onClose: () => void; openShe
               <Link key={n.href} href={n.href} onClick={onClose} className="flex min-h-14 items-center gap-3 border-b border-line px-4 last:border-0 hover:bg-cream-2">
                 <span className="grid h-9 w-9 place-items-center rounded-xl bg-lime"><Icon size={18} /></span>
                 <span className="flex-1 font-medium">{n.label}</span>
-                {n.href === "/hub/members" && pending > 0 && <span className="pill bg-ink text-lime">{pending} pending</span>}
                 <ChevronRight size={18} className="text-faint" />
               </Link>
             );

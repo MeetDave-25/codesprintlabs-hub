@@ -2,6 +2,7 @@
 
 import { Clock, ShieldX } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
+import { SITE } from "@/lib/site";
 import type { Profile } from "@/lib/types";
 import { logout } from "./actions";
 
@@ -16,18 +17,19 @@ export function PendingScreen({ me }: { me: Profile }) {
             {rejected ? <ShieldX size={30} /> : <Clock size={30} />}
           </span>
           <h1 className="mt-6 text-3xl font-bold tracking-[-0.03em] [&_em]:highlight">
-            {rejected ? "Account not approved" : <>Almost <em>there.</em></>}
+            {rejected ? "Hub access turned off" : <>Almost <em>there.</em></>}
           </h1>
           <p className="mt-3 text-[15px] text-muted">
             {rejected
-              ? "Please contact the CodeSprint Labs team if you think this is a mistake."
-              : `Thanks for joining, ${me.full_name.split(" ")[0]}! A mentor needs to approve your account before you can start submitting daily reports.`}
+              ? "An admin has turned off your Intern Hub access. Please contact the CodeSprint Labs team if you think this is a mistake."
+              : `Hi ${me.full_name.split(" ")[0]}! The Intern Hub opens once your internship is approved on codesprintlabs.com. Check your application status on the website.`}
           </p>
           <div className="mt-8 flex flex-col gap-2 sm:flex-row sm:justify-center">
             {!rejected && (
-              <button className="btn-primary" onClick={() => window.location.reload()}>
-                Check again
-              </button>
+              <>
+                <a className="btn-primary" href={SITE.studentDashboard}>Open student dashboard</a>
+                <button className="btn-outline" onClick={() => window.location.reload()}>Check again</button>
+              </>
             )}
             <button className="btn-outline" onClick={logout}>
               Log out

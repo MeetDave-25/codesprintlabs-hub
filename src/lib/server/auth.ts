@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
+import { refreshAccess } from "./access";
 import { db, USER_COLUMNS } from "./db";
 import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession } from "../session";
 import type { Profile } from "../types";
@@ -27,12 +28,23 @@ export async function clearSessionCookie() {
   (await cookies()).delete(SESSION_COOKIE);
 }
 
-/** The logged-in user, freshly loaded (so role / status changes apply immediately). */
+/**
+ * The logged-in user, freshly loaded (so role / status changes apply immediately).
+ * Accounts linked to codesprintlabs.com are re-checked against the website every few minutes.
+ */
 export async function currentUser(): Promise<Profile | null> {
   const id = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!id) return null;
-  const rows = await db().query(`select ${USER_COLUMNS} from users where id = $1`, [id]);
-  return (rows[0] as Profile) ?? null;
+  const rows = await db().query(
+    `select ${USER_COLUMNS}, main_user_id::text as main_user_id, main_checked_at from users where id = $1`,
+    [id],
+  );
+  const row = rows[0] as (Profile & { main_user_id: string | null; main_checked_at: string | null }) | undefined;
+  if (!row) return null;
+  const profile: Profile & { main_user_id?: string | null; main_checked_at?: string | null } = { ...(await refreshAccess(row)) };
+  delete profile.main_user_id;
+  delete profile.main_checked_at;
+  return { ...profile, linked: !!row.main_user_id };
 }
 
 export async function requireUser(): Promise<Profile> {
@@ -47,7 +59,11 @@ export async function requireUser(): Promise<Profile> {
 
 export async function requireApproved(): Promise<Profile> {
   const user = await requireUser();
-  if (user.status !== "approved") throw new HttpError(403, "Your account is waiting for approval");
+  if (user.status !== "approved") {
+    throw new HttpError(403, user.status === "rejected"
+      ? "Your hub access has been turned off by an admin"
+      : "Your internship is not approved on codesprintlabs.com");
+  }
   return user;
 }
 

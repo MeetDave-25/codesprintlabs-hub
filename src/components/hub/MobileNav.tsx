@@ -10,9 +10,8 @@ import { useHub } from "./HubContext";
 /** Bottom tab bar for phones and tablets (hidden on lg+). */
 export function MobileNav({ onMenu }: { onMenu: () => void }) {
   const pathname = usePathname();
-  const { unread, isStaff, profiles } = useHub();
+  const { unread } = useHub();
   const tabs = NAV.filter((n) => !n.staffOnly);
-  const pending = isStaff && profiles.some((p) => p.status === "pending");
 
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-cream/95 backdrop-blur-md lg:hidden" aria-label="Main">
@@ -34,7 +33,6 @@ export function MobileNav({ onMenu }: { onMenu: () => void }) {
         <button onClick={onMenu} className="flex min-h-16 flex-col items-center justify-center gap-1">
           <span className="relative grid h-8 w-14 place-items-center rounded-full text-muted">
             <Menu size={20} />
-            {pending && <span className="absolute top-0.5 right-3 h-2 w-2 rounded-full bg-ink ring-2 ring-cream" />}
           </span>
           <span className="text-[11px] text-muted">More</span>
         </button>
