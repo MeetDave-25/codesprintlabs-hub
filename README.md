@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CodeSprintLabs Hub
 
-## Getting Started
+A Slack-style workspace for CodeSprintLabs interns and mentors:
 
-First, run the development server:
+- **Daily reports**: hours worked, tasks completed, in progress, and removed/dropped, plus blockers and notes. One report per day; submitting again updates it. Each new report is posted to `#daily-reports` automatically.
+- **Channels and DMs**: team chat that checks for new messages every 3 seconds, with unread dots, edit/delete, and links. Only mentors and admins can post in `#announcements`.
+- **Task board**: To do, In progress, Done, and Removed columns, with drag and drop. Mentors assign tasks; interns move their own.
+- **Mentor dashboard**: hours per intern, who is missing today's report, blockers, report feedback/comments, and CSV export.
+- **Members**: open sign-up, then an admin approves, rejects, or changes each person's role.
+
+Stack: Next.js 16 (App Router) · Neon Postgres · own email/password auth (bcrypt and a signed httpOnly cookie) · Tailwind CSS 4.
+
+## Setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.local.example .env.local   # then fill in DATABASE_URL and AUTH_SECRET
+npm run db:migrate                 # creates tables + default channels (safe to re-run)
+npm run dev                        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Generate `AUTH_SECRET` with:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**The first account that signs up becomes the admin.** Everyone after that signs up as a *pending intern*, and an admin approves them under **Members**, where they can also be made a mentor.
 
-## Learn More
+## Roles
 
-To learn more about Next.js, take a look at the following resources:
+| | Intern | Mentor | Admin |
+|---|---|---|---|
+| Submit own daily report | ✅ | ✅ | ✅ |
+| See other people's reports, comment | own only | ✅ | ✅ |
+| Create tasks | for self | for anyone | for anyone |
+| Create channels, post announcements | | ✅ | ✅ |
+| Approve users, change roles, delete | | | ✅ |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Every API route checks the session and role on the server, so the interface never decides what you're allowed to see.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploying (e.g. Vercel)
 
-## Deploy on Vercel
+1. Push this folder to a GitHub repository.
+2. Import it in Vercel and add the `DATABASE_URL` and `AUTH_SECRET` environment variables.
+3. Deploy, then point a subdomain such as `hub.codesprintlabs.com` at it, and link to it from the main website.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Project layout
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+db/schema.sql            database tables, triggers, seed channels
+scripts/migrate.mjs      applies the schema (npm run db:migrate)
+src/proxy.ts             redirects logged-out users away from /hub
+src/lib/auth.ts          session, role checks, input validation
+src/app/api/**           REST API (auth, users, channels, messages, sync, reports, tasks)
+src/app/hub/**           the workspace UI (home, chat, reports, tasks, dashboard, members)
+src/components/**        sidebar shell, shared state, report card, UI bits
+```
