@@ -1,5 +1,6 @@
 "use client";
 
+import { Bell } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/brand/Logo";
@@ -9,11 +10,13 @@ import type { Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { HubProvider, useHub } from "./HubContext";
 import { MobileNav } from "./MobileNav";
+import { NotificationCenter } from "./NotificationCenter";
+import { NotificationsSheet } from "./NotificationSettings";
 import { PendingScreen } from "./PendingScreen";
 import { MenuSheet, NewChannelSheet, NewDmSheet, ProfileSheet } from "./sheets";
 import { Sidebar } from "./Sidebar";
 
-export type SheetName = "channel" | "dm" | "profile" | "menu";
+export type SheetName = "channel" | "dm" | "profile" | "menu" | "notifications";
 
 /** Loads the signed-in user, gates on approval, then renders the workspace. */
 export function HubShell({ children }: { children: React.ReactNode }) {
@@ -60,9 +63,14 @@ function Workspace({ children }: { children: React.ReactNode }) {
               <LogoMark />
               <span className="text-[15px] font-bold tracking-tight">Intern Hub</span>
             </span>
-            <button onClick={() => setSheet("profile")} aria-label="Your profile" className="rounded-[30%]">
-              <Avatar profile={me} size={34} />
-            </button>
+            <span className="flex items-center gap-1">
+              <button onClick={() => setSheet("notifications")} aria-label="Notifications" className="icon-btn">
+                <Bell size={20} />
+              </button>
+              <button onClick={() => setSheet("profile")} aria-label="Your profile" className="rounded-[30%]">
+                <Avatar profile={me} size={34} />
+              </button>
+            </span>
           </header>
         )}
 
@@ -82,6 +90,8 @@ function Workspace({ children }: { children: React.ReactNode }) {
       {sheet === "dm" && <NewDmSheet onClose={() => setSheet(null)} />}
       {sheet === "profile" && <ProfileSheet onClose={() => setSheet(null)} />}
       {sheet === "menu" && <MenuSheet onClose={() => setSheet(null)} openSheet={setSheet} />}
+      {sheet === "notifications" && <NotificationsSheet onClose={() => setSheet(null)} />}
+      <NotificationCenter />
     </div>
   );
 }

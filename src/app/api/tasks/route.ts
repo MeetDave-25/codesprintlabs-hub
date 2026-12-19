@@ -1,6 +1,8 @@
 import { body, handle, HttpError, isDate, isStaff, requireApproved, str, uuid } from "@/lib/server/auth";
 import { TASK_COLUMNS, TASK_PRIORITIES, TASK_STATUSES } from "@/lib/server/columns";
 import { db } from "@/lib/server/db";
+import { notifyTask, safely } from "@/lib/server/push";
+import { after } from "next/server";
 
 /** Interns: tasks assigned to or created by them. Mentors/admins: all tasks. */
 export const GET = handle(async () => {
@@ -33,5 +35,6 @@ export const POST = handle(async (req: Request) => {
      values ($1, $2, $3, $4, $5, $6, $7) returning ${TASK_COLUMNS}`,
     [title, description, priority, status, due, assignee, me.id],
   );
+  after(safely(() => notifyTask(me, rows[0] as { assignee_id: string | null; title: string })));
   return { task: rows[0] };
 });

@@ -4,6 +4,7 @@ import { ArrowUpRight, Check, Flame, Hash, KanbanSquare } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
+import { EnableNotificationsCard } from "@/components/hub/NotificationSettings";
 import { PriorityBadge, Spinner, STATUS_META } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import type { DailyReport, Task } from "@/lib/types";
@@ -53,6 +54,8 @@ export default function HomePage() {
           {greet}, <span className="serif-accent">{me.full_name.split(" ")[0]}.</span>
         </h1>
       </div>
+
+      <EnableNotificationsCard />
 
 
       <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">

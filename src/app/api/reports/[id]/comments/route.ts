@@ -1,5 +1,7 @@
 import { body, handle, HttpError, isStaff, requireApproved, str, uuid } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
+import { notifyComment, safely } from "@/lib/server/push";
+import { after } from "next/server";
 import type { Profile } from "@/lib/types";
 
 async function assertCanSee(me: Profile, reportId: string) {
@@ -25,5 +27,6 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/reports/
   const [comment] = await db()`
     insert into report_comments (report_id, user_id, body) values (${id}, ${me.id}, ${text})
     returning id, report_id, user_id, body, created_at`;
+  after(safely(() => notifyComment(me, id, text)));
   return { comment };
 });

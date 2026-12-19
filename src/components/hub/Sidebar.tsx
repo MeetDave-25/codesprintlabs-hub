@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings } from "lucide-react";
+import { Bell, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/brand/Logo";
@@ -46,14 +46,20 @@ export function Sidebar({ openSheet }: { openSheet: (s: SheetName) => void }) {
         <ChannelList variant="dark" onNewChannel={() => openSheet("channel")} onNewDm={() => openSheet("dm")} />
       </nav>
 
-      <button onClick={() => openSheet("profile")} className="m-3 flex items-center gap-3 rounded-2xl bg-white/5 p-3 text-left transition hover:bg-white/10">
-        <Avatar profile={me} size={36} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-cream">{me.full_name}</span>
-          <span className="block truncate text-xs text-cream/50 capitalize">{me.title || me.role}</span>
-        </span>
-        <Settings size={17} className="text-cream/50" />
-      </button>
+      <div className="m-3 flex items-center gap-2">
+        <button onClick={() => openSheet("profile")} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl bg-white/5 p-3 text-left transition hover:bg-white/10">
+          <Avatar profile={me} size={36} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-cream">{me.full_name}</span>
+            <span className="block truncate text-xs text-cream/50 capitalize">{me.title || me.role}</span>
+          </span>
+          <Settings size={17} className="text-cream/50" />
+        </button>
+        <button onClick={() => openSheet("notifications")} title="Notifications" aria-label="Notifications"
+          className="grid h-[60px] w-12 shrink-0 place-items-center rounded-2xl bg-white/5 text-cream/70 transition hover:bg-white/10 hover:text-lime">
+          <Bell size={18} />
+        </button>
+      </div>
     </aside>
   );
 }

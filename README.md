@@ -14,7 +14,7 @@ Stack: Next.js 16 (App Router) · Neon Postgres · own email/password auth (bcry
 
 ```bash
 npm install
-cp .env.local.example .env.local   # then fill in DATABASE_URL, AUTH_SECRET and MAIN_DATABASE_URL
+cp .env.local.example .env.local   # then fill in the values (see the comments in the file)
 npm run db:migrate                 # creates tables + default channels (safe to re-run)
 npm run dev                        # http://localhost:3000
 ```
@@ -47,6 +47,17 @@ There is no polling. Postgres triggers announce every change with `pg_notify('hu
 - LISTEN needs Neon's **direct** (non-pooler) connection. The hub derives it from `DATABASE_URL` by dropping `-pooler`, or uses `DATABASE_URL_UNPOOLED` if that's set. Each open tab holds one connection.
 - `vercel.json` pins the functions to `sin1` (Singapore), next to the database, so each query takes milliseconds instead of a round trip across the ocean.
 
+## Notifications
+
+Slack-style, in two layers:
+
+- **While the hub is open:** a pop-up (with a soft chime) for new DMs, channel messages, and daily reports, plus an unread count in the browser tab. These come from the live stream.
+- **When the hub is closed or in the background:** Web Push notifications on phones and computers. They're sent from the API routes (`src/lib/server/push.ts`, run with `after()` so sending never slows a request) for DMs, channel messages, new daily reports (to mentors/admins), report comments, and tasks assigned to you. Tapping one opens the right page. `public/sw.js` shows them, and skips them when the hub is already open and focused.
+
+Everyone turns notifications on from the 🔔 bell (or the card on Home) and picks which kinds they want. On **iPhone**, push only works after *Share → Add to Home Screen* (iOS 16.4+); `app/manifest.ts` makes the hub installable.
+
+Push needs a VAPID key pair in `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (make one with `npx web-push generate-vapid-keys`). Without them, the in-hub pop-ups still work and push is switched off.
+
 ## Roles
 
 | | Intern | Mentor | Admin |
@@ -62,7 +73,7 @@ Every API route checks the session and role on the server, so the interface neve
 ## Deploying (e.g. Vercel)
 
 1. Push this folder to a GitHub repository.
-2. Import it in Vercel and add the `DATABASE_URL`, `AUTH_SECRET` and `MAIN_DATABASE_URL` environment variables.
+2. Import it in Vercel and add the `DATABASE_URL`, `AUTH_SECRET`, `MAIN_DATABASE_URL`, `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` environment variables.
 3. Deploy, then point a subdomain such as `hub.codesprintlabs.com` at it, and link to it from the main website.
 
 ## Project layout

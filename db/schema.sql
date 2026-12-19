@@ -106,6 +106,22 @@ create table if not exists tasks (
 );
 create index if not exists tasks_assignee_idx on tasks (assignee_id);
 
+-- ---------- Notifications --------------------------------------------
+-- What each person wants to be notified about (missing keys = on).
+alter table users add column if not exists notify_prefs jsonb not null default '{}'::jsonb;
+
+-- Browsers / phones that receive Web Push notifications (one row per device).
+create table if not exists push_subscriptions (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references users (id) on delete cascade,
+  endpoint   text not null unique,
+  p256dh     text not null,
+  auth       text not null,
+  user_agent text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user_idx on push_subscriptions (user_id);
+
 -- ---------- Triggers -------------------------------------------------
 create or replace function touch_updated_at() returns trigger language plpgsql as $$
 begin

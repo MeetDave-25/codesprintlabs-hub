@@ -2,6 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api-client";
+import { type NotifyPrefs, withDefaults } from "@/lib/notify";
+import { registerServiceWorker, syncPush } from "@/lib/push-client";
 import type { Channel, Message, Profile } from "@/lib/types";
 
 type Listener = (m: Message) => void;
@@ -26,6 +28,12 @@ interface HubState {
   onMessage: (fn: Listener) => () => void;
   /** Bumps whenever that kind of data changes anywhere: add it to an effect's deps to re-fetch. */
   live: LiveVersions;
+  /** Notification settings (what to pop up / push) and the server's push key. */
+  prefs: NotifyPrefs;
+  vapidKey: string | null;
+  updatePrefs: (changes: Partial<NotifyPrefs>) => Promise<void>;
+  /** Is this conversation open on screen right now? */
+  isActiveChannel: (id: string) => boolean;
   channelLabel: (c: Channel) => string;
   dmPartner: (c: Channel) => Profile | undefined;
 }
@@ -44,6 +52,8 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
   const [channels, setChannels] = useState<Channel[]>([]);
   const [unread, setUnread] = useState<Set<string>>(new Set());
   const [live, setLive] = useState<LiveVersions>({ tasks: 0, reports: 0, channels: 0, users: 0 });
+  const [prefs, setPrefs] = useState<NotifyPrefs>(() => withDefaults({}));
+  const [vapidKey, setVapidKey] = useState<string | null>(null);
   const activeRef = useRef<string | null>(null);
   const listeners = useRef(new Set<Listener>());
   const channelIds = useRef(new Set<string>());
@@ -59,6 +69,26 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
     setChannels(channels);
     channelIds.current = new Set(channels.map((c) => c.id));
   }, []);
+
+  // Notification settings + keep this device's push subscription linked to me.
+  useEffect(() => {
+    registerServiceWorker();
+    api<{ prefs: NotifyPrefs; vapidKey: string | null }>("/api/notifications")
+      .then((r) => {
+        setPrefs(r.prefs);
+        setVapidKey(r.vapidKey);
+        syncPush(r.vapidKey);
+      })
+      .catch(() => {});
+  }, []);
+
+  const updatePrefs = useCallback(async (changes: Partial<NotifyPrefs>) => {
+    setPrefs((p) => ({ ...p, ...changes })); // instant toggle, server confirms
+    const r = await api<{ prefs: NotifyPrefs }>("/api/notifications", { method: "PATCH", body: { prefs: changes } });
+    setPrefs(r.prefs);
+  }, []);
+
+  const isActiveChannel = useCallback((id: string) => activeRef.current === id, []);
 
   useEffect(() => {
     api<{ users: Profile[] }>("/api/users").then(({ users }) => setProfiles(users)).catch(() => {});
@@ -222,6 +252,10 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
     setMe,
     onMessage,
     live,
+    prefs,
+    vapidKey,
+    updatePrefs,
+    isActiveChannel,
     channelLabel,
     dmPartner,
   };

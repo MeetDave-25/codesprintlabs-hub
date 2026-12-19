@@ -1,6 +1,8 @@
 import { body, handle, HttpError, isDate, isStaff, requireApproved, str, strList, UUID_RE } from "@/lib/server/auth";
 import { REPORT_COLUMNS } from "@/lib/server/columns";
 import { db } from "@/lib/server/db";
+import { notifyReport, safely } from "@/lib/server/push";
+import { after } from "next/server";
 
 /**
  * GET ?from=YYYY-MM-DD&to=YYYY-MM-DD&user=<id>
@@ -51,8 +53,11 @@ export const PUT = handle(async (req: Request) => {
      on conflict (user_id, report_date) do update set
        hours = excluded.hours, completed = excluded.completed, in_progress = excluded.in_progress,
        removed = excluded.removed, blockers = excluded.blockers, notes = excluded.notes
-     returning ${REPORT_COLUMNS}`,
+     returning ${REPORT_COLUMNS}, (xmax = 0) as inserted`,
     [me.id, b.report_date, Math.round(hours * 100) / 100, completed, inProgress, removed, blockers, notes],
   );
-  return { report: rows[0] };
+  const { inserted, ...report } = rows[0];
+  // Only a brand-new report notifies mentors (not every edit of it).
+  if (inserted) after(safely(() => notifyReport(me, report as Parameters<typeof notifyReport>[1])));
+  return { report };
 });

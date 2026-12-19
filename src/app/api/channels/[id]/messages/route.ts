@@ -1,6 +1,8 @@
 import { body, handle, HttpError, requireApproved, str, uuid } from "@/lib/server/auth";
 import { assertChannelAccess, MESSAGE_COLUMNS } from "@/lib/server/chat";
 import { db } from "@/lib/server/db";
+import { notifyMessage, safely } from "@/lib/server/push";
+import { after } from "next/server";
 
 /** Latest 50 messages (or 50 before ?before=ISO), oldest first. */
 export const GET = handle(async (req: Request, ctx: RouteContext<"/api/channels/[id]/messages">) => {
@@ -33,5 +35,6 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/channels
     `insert into messages (channel_id, user_id, body) values ($1, $2, $3) returning ${MESSAGE_COLUMNS}`,
     [id, me.id, text],
   );
+  after(safely(() => notifyMessage(me, id, text)));
   return { message: rows[0] };
 });

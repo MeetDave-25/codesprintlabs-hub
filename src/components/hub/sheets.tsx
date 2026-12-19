@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, LogOut, Search } from "lucide-react";
+import { Bell, ChevronRight, LogOut, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -168,6 +168,12 @@ export function MenuSheet({ onClose, openSheet }: { onClose: () => void; openShe
           <span className="block text-sm text-cream/60">Edit profile</span>
         </span>
         <ChevronRight size={18} className="text-cream/50" />
+      </button>
+
+      <button onClick={() => openSheet("notifications")} className="mt-4 flex min-h-14 w-full items-center gap-3 rounded-3xl border border-line px-4 text-left hover:bg-cream-2">
+        <span className="grid h-9 w-9 place-items-center rounded-xl bg-lime"><Bell size={18} /></span>
+        <span className="flex-1 font-medium">Notifications</span>
+        <ChevronRight size={18} className="text-faint" />
       </button>
 
       {items.length > 0 && (

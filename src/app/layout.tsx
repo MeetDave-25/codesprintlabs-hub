@@ -13,6 +13,8 @@ const instrument = Instrument_Serif({
 export const metadata: Metadata = {
   title: "Intern Hub · CodeSprint Labs",
   description: "Daily reports, tasks and team chat for CodeSprint Labs interns and mentors.",
+  icons: { apple: "/icons/180" },
+  appleWebApp: { capable: true, title: "Intern Hub", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
