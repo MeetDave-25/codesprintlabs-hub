@@ -122,6 +122,17 @@ create table if not exists push_subscriptions (
 );
 create index if not exists push_subscriptions_user_idx on push_subscriptions (user_id);
 
+-- ---------- Sign-in protection ---------------------------------------
+-- Failed sign-ins, to slow down password guessing (per email and per IP address).
+create table if not exists login_failures (
+  id         bigserial primary key,
+  email      text not null,
+  ip         text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists login_failures_email_idx on login_failures (email, created_at);
+create index if not exists login_failures_ip_idx on login_failures (ip, created_at);
+
 -- ---------- Triggers -------------------------------------------------
 create or replace function touch_updated_at() returns trigger language plpgsql as $$
 begin
