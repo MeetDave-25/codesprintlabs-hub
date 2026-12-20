@@ -7,6 +7,9 @@ import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { usePeople } from "@/components/hub/usePeople";
 import { ReportCard } from "@/components/reports/ReportCard";
+import { KudosCard } from "@/components/team/Kudos";
+import { LevelCard } from "@/components/team/Progress";
+import { useGame, useKudos } from "@/components/team/useGame";
 import { Avatar, PriorityBadge, Segmented, Spinner, STATUS_META } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import { ACCESS_META, ENROLLMENT_STATUS, isLive } from "@/lib/people";
@@ -43,6 +46,19 @@ export default function InternPage() {
   const from = addDays(today, -(days - 1));
   const profile = profileMap.get(id);
   const person = people?.find((p) => p.key === id);
+  const game = useGame();
+  const kudos = useKudos(id);
+  const [tracked, setTracked] = useState<Map<string, number>>(new Map());
+  useEffect(() => {
+    if (!isStaff) return;
+    let cancelled = false;
+    api<{ days: { date: string; minutes: number }[] }>(`/api/sprints/stats?user=${id}&from=${from}&to=${today}`)
+      .then((r) => !cancelled && setTracked(new Map(r.days.map((d) => [d.date, d.minutes / 60]))))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id, from, today, isStaff, live.sprints]);
 
   useEffect(() => {
     if (!isStaff) return;
@@ -63,7 +79,9 @@ export default function InternPage() {
   const open = tasks.filter((t) => t.status === "todo" || t.status === "in_progress");
   const range = Array.from({ length: days }, (_, i) => addDays(today, i - days + 1));
   const byDate = new Map(reports.map((r) => [r.report_date, r.hours]));
-  const maxH = Math.max(8, ...reports.map((r) => r.hours));
+  const maxH = Math.max(8, ...reports.map((r) => r.hours), ...tracked.values());
+  const trackedTotal = [...tracked.values()].reduce((s, h) => s + h, 0);
+  const player = game?.players.find((p) => p.user_id === id);
   const access = person ? ACCESS_META[person.access] : null;
 
   async function message() {
@@ -108,27 +126,51 @@ export default function InternPage() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         <Stat label="Hours" value={hours.toFixed(1)} />
         <Stat label="Days reported" value={`${dates.size}`} sub={`of ${days}`} />
-        <Stat label="Avg / report" value={(reports.length ? hours / reports.length : 0).toFixed(1)} sub="hours" />
+        <Stat label="Tracked" value={trackedTotal.toFixed(1)} sub={hours ? `${Math.round((trackedTotal / hours) * 100)}% of reported` : "focus hours"} />
         <Stat label="Streak" value={`${streak(dates, today)}`} sub="days in a row" />
         <Stat label="Open tasks" value={`${open.length}`} sub={`${tasks.filter((t) => t.status === "done").length} done`} />
         <Stat label="Blockers" value={`${blockers.length}`} alert={blockers.length > 0} />
+      </div>
+
+      {/* Progress + kudos */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {player ? <LevelCard player={player} title="Progress" dark={false} /> : <div className="card min-h-40" />}
+        <section className="card p-5">
+          <h2 className="font-semibold">Kudos received{kudos?.length ? ` (${kudos.length})` : ""}</h2>
+          {!kudos?.length ? (
+            <p className="mt-2 text-sm text-muted">No kudos yet.</p>
+          ) : (
+            <div className="scroll-thin mt-3 max-h-56 space-y-2 overflow-y-auto">
+              {kudos.slice(0, 10).map((k) => <KudosCard key={k.id} k={k} compact />)}
+            </div>
+          )}
+        </section>
       </div>
 
       {/* Hours chart */}
       <section className="card p-5">
         <div className="flex items-baseline justify-between">
           <h2 className="font-semibold">Hours per day</h2>
-          <span className="text-xs text-muted">Empty = no report</span>
+          <span className="flex items-center gap-3 text-xs text-muted">
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-ink" /> Reported</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-cyan" /> Tracked (sprints)</span>
+          </span>
         </div>
         <div className="mt-4 flex h-36 items-end gap-[3px]">
           {range.map((d) => {
             const h = byDate.get(d);
+            const t = tracked.get(d);
             return (
-              <div key={d} className="group relative flex h-full flex-1 items-end" title={`${formatDate(d)}: ${h ?? "no report"}${h !== undefined ? " h" : ""}`}>
+              <div key={d} className="group relative flex h-full flex-1 items-end"
+                title={`${formatDate(d)}: ${h ?? "no report"}${h !== undefined ? " h" : ""}${t ? ` · ${t.toFixed(1)} h tracked` : ""}`}>
                 <div
                   className={cn("w-full rounded-t-[4px]", h === undefined ? "h-1 bg-line" : d === today ? "bg-lime" : "bg-ink")}
                   style={h !== undefined ? { height: `${Math.max(4, (h / maxH) * 100)}%` } : undefined}
                 />
+                {t ? (
+                  <div className="absolute bottom-0 left-1/2 w-[40%] max-w-1.5 min-w-[2px] -translate-x-1/2 rounded-t-full bg-cyan"
+                    style={{ height: `${Math.max(4, (t / maxH) * 100)}%` }} />
+                ) : null}
               </div>
             );
           })}

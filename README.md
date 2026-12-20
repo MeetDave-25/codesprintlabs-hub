@@ -3,9 +3,13 @@
 A Slack-style workspace for CodeSprintLabs interns and mentors:
 
 - **Daily reports**: hours worked, tasks completed, in progress, and removed/dropped, plus blockers and notes. One report per day; submitting again updates it. Each new report is posted to `#daily-reports` automatically.
-- **Channels and DMs**: real-time team chat. Messages show up instantly, with unread dots, edit/delete, and links. Only mentors and admins can post in `#announcements`.
+- **Channels and DMs**: real-time team chat. Messages show up instantly, with unread dots, edit/delete, links, emoji reactions, threaded replies, `@mentions`, and green "online" dots. Only mentors and admins can start posts in `#announcements`; everyone can react and reply in threads.
+- **Sprint Mode**: a focus timer (25, 50 or 90 minutes, with a label). The team sees who is "Sprinting now", tracked time can fill in the report's hours, and mentors compare tracked with reported hours.
+- **Team Pulse**: an optional mood (😫 to 🤩) and confidence (1–5) with each daily report. Mentors get a 7-day heatmap and a heads-up when someone has 3 rough days in a row.
+- **Kudos**: thank a teammate with an emoji and a short message (up to 5 a day). They get a notification, and kudos show on the Team page.
+- **XP, levels and badges**: XP from reports, finished tasks, focus sprints and kudos, plus streaks, 9 badges, a weekly leaderboard (interns) and "Shipper of the week".
 - **Task board**: To do, In progress, Done, and Removed columns, with drag and drop. Mentors assign tasks; interns move their own.
-- **Mentor dashboard**: hours per intern, who is missing today's report, blockers, report feedback/comments, and CSV export.
+- **Mentor dashboard**: hours per intern (reported and tracked), who is missing today's report, Team Pulse, blockers, report feedback/comments, and CSV export.
 - **Members**: sign-in uses codesprintlabs.com accounts. Admins see every website enrollment and its hub status, and can block, unblock, or change roles.
 
 Stack: Next.js 16 (App Router) · Neon Postgres · own email/password auth (bcrypt and a signed httpOnly cookie) · Tailwind CSS 4.
@@ -52,11 +56,19 @@ There is no polling. Postgres triggers announce every change with `pg_notify('hu
 Slack-style, in two layers:
 
 - **While the hub is open:** a pop-up (with a soft chime) for new DMs, channel messages, and daily reports, plus an unread count in the browser tab. These come from the live stream.
-- **When the hub is closed or in the background:** Web Push notifications on phones and computers. They're sent from the API routes (`src/lib/server/push.ts`, run with `after()` so sending never slows a request) for DMs, channel messages, new daily reports (to mentors/admins), report comments, and tasks assigned to you. Tapping one opens the right page. `public/sw.js` shows them, and skips them when the hub is already open and focused.
+- **When the hub is closed or in the background:** Web Push notifications on phones and computers. They're sent from the API routes (`src/lib/server/push.ts`, run with `after()` so sending never slows a request) for DMs, @mentions and thread replies, channel messages, new daily reports (to mentors/admins), report comments, tasks assigned to you, kudos, and finished focus sprints. Tapping one opens the right page. `public/sw.js` shows them, and skips them when the hub is already open and focused.
 
 Everyone turns notifications on from the 🔔 bell (or the card on Home) and picks which kinds they want. On **iPhone**, push only works after *Share → Add to Home Screen* (iOS 16.4+); `app/manifest.ts` makes the hub installable.
 
 Push needs a VAPID key pair in `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (make one with `npx web-push generate-vapid-keys`). Without them, the in-hub pop-ups still work and push is switched off.
+
+## Chat, Sprint Mode, Pulse, Kudos and XP
+
+- **Threads and reactions:** a reply has `messages.parent_id` (one level deep). A database trigger touches the thread's first message when a reply or reaction changes, so its reply count and reactions update live for everyone. Reactions come from a fixed emoji list (`src/lib/gamify.ts`).
+- **Mentions** are stored as `<@user-id>` in the message text, so they survive renames. The composer turns `@Full Name` into that on send. Mentioned people, and people already in a thread, get a "Replies & mentions" notification.
+- **Presence:** each open hub refreshes `presence.last_seen` through the live stream's heartbeat (every 25 s). Anyone seen in the last 70 s counts as online.
+- **Sprints:** one running sprint per person. A sprint that runs out is finished by the server, at full length, on the next heartbeat or request, and its owner gets a notification. Stopping early keeps the minutes so far. Under 1 minute is discarded. Days are counted in `HUB_TIMEZONE` (default `Asia/Kolkata`).
+- **XP** (`/api/gamification`) is calculated from what people actually did, so it can't drift: report 10 + 2 per completed item (max 30), task done 15, sprint 1 per 5 minutes, kudos received 10, kudos given 2. Weeks start on Monday. Levels and badges are listed in `src/lib/gamify.ts`.
 
 ## Installable app (PWA)
 

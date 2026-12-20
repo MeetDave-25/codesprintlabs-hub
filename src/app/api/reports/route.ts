@@ -43,18 +43,27 @@ export const PUT = handle(async (req: Request) => {
   const removed = strList(b.removed, "Removed tasks");
   const blockers = str(b.blockers, "Blockers", { max: 2000 });
   const notes = str(b.notes, "Notes", { max: 2000 });
+  const scale = (v: unknown, field: string) => {
+    if (v == null || v === "") return null;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 5) throw new HttpError(400, `${field} must be 1–5`);
+    return n;
+  };
+  const mood = scale(b.mood, "Mood");
+  const confidence = scale(b.confidence, "Confidence");
   if (!completed.length && !inProgress.length && !removed.length && !notes) {
     throw new HttpError(400, "Add at least one task or a note");
   }
 
   const rows = await db().query(
-    `insert into daily_reports (user_id, report_date, hours, completed, in_progress, removed, blockers, notes)
-     values ($1, $2, $3, $4, $5, $6, $7, $8)
+    `insert into daily_reports (user_id, report_date, hours, completed, in_progress, removed, blockers, notes, mood, confidence)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      on conflict (user_id, report_date) do update set
        hours = excluded.hours, completed = excluded.completed, in_progress = excluded.in_progress,
-       removed = excluded.removed, blockers = excluded.blockers, notes = excluded.notes
+       removed = excluded.removed, blockers = excluded.blockers, notes = excluded.notes,
+       mood = excluded.mood, confidence = excluded.confidence
      returning ${REPORT_COLUMNS}, (xmax = 0) as inserted`,
-    [me.id, b.report_date, Math.round(hours * 100) / 100, completed, inProgress, removed, blockers, notes],
+    [me.id, b.report_date, Math.round(hours * 100) / 100, completed, inProgress, removed, blockers, notes, mood, confidence],
   );
   const { inserted, ...report } = rows[0];
   // Only a brand-new report notifies mentors (not every edit of it).

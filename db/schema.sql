@@ -122,6 +122,54 @@ create table if not exists push_subscriptions (
 );
 create index if not exists push_subscriptions_user_idx on push_subscriptions (user_id);
 
+-- ---------- Chat: threads, reactions, presence -----------------------
+alter table messages add column if not exists parent_id uuid references messages (id) on delete cascade;
+create index if not exists messages_parent_idx on messages (parent_id, created_at);
+
+create table if not exists message_reactions (
+  message_id uuid not null references messages (id) on delete cascade,
+  user_id    uuid not null references users (id) on delete cascade,
+  emoji      text not null check (char_length(emoji) between 1 and 16),
+  created_at timestamptz not null default now(),
+  primary key (message_id, user_id, emoji)
+);
+
+-- Who has the hub open (refreshed by the live stream's heartbeat).
+create table if not exists presence (
+  user_id   uuid primary key references users (id) on delete cascade,
+  last_seen timestamptz not null default now()
+);
+
+-- ---------- Sprint Mode (focus timer) --------------------------------
+create table if not exists sprints (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null references users (id) on delete cascade,
+  label           text not null default '' check (char_length(label) <= 120),
+  planned_minutes int  not null check (planned_minutes between 5 and 180),
+  started_at      timestamptz not null default now(),
+  ended_at        timestamptz,
+  minutes         int check (minutes >= 0)          -- focused minutes, set when it ends
+);
+create index if not exists sprints_user_idx on sprints (user_id, started_at desc);
+create unique index if not exists sprints_one_running on sprints (user_id) where ended_at is null;
+
+-- ---------- Team Pulse (mood + confidence with each report) -----------
+alter table daily_reports add column if not exists mood smallint check (mood between 1 and 5);
+alter table daily_reports add column if not exists confidence smallint check (confidence between 1 and 5);
+
+-- ---------- Kudos -----------------------------------------------------
+create table if not exists kudos (
+  id         uuid primary key default gen_random_uuid(),
+  from_user  uuid not null references users (id) on delete cascade,
+  to_user    uuid not null references users (id) on delete cascade,
+  emoji      text not null check (char_length(emoji) between 1 and 16),
+  message    text not null check (char_length(message) between 1 and 280),
+  created_at timestamptz not null default now(),
+  check (from_user <> to_user)
+);
+create index if not exists kudos_to_idx on kudos (to_user, created_at desc);
+create index if not exists kudos_created_idx on kudos (created_at desc);
+
 -- ---------- Sign-in protection ---------------------------------------
 -- Failed sign-ins, to slow down password guessing (per email and per IP address).
 create table if not exists login_failures (
@@ -219,6 +267,32 @@ create trigger channels_notify after insert or update or delete on channels
 drop trigger if exists channel_members_notify on channel_members;
 create trigger channel_members_notify after insert or update or delete on channel_members
   for each statement execute function notify_kind('channels');
+-- A reaction, or a reply added/removed, touches the parent message so it re-syncs live
+-- (new reaction list / reply count) through messages_notify.
+create or replace function bump_message() returns trigger language plpgsql as $$
+begin
+  if tg_table_name = 'message_reactions' then
+    update messages set updated_at = now() where id = coalesce(new.message_id, old.message_id);
+  elsif new.parent_id is not null then
+    update messages set updated_at = now() where id = new.parent_id;
+  end if;
+  return null;
+end $$;
+
+drop trigger if exists message_reactions_bump on message_reactions;
+create trigger message_reactions_bump after insert or delete on message_reactions
+  for each row execute function bump_message();
+drop trigger if exists messages_reply_bump on messages;
+create trigger messages_reply_bump after insert or update of deleted_at on messages
+  for each row when (new.parent_id is not null) execute function bump_message();
+
+drop trigger if exists sprints_notify on sprints;
+create trigger sprints_notify after insert or update or delete on sprints
+  for each statement execute function notify_kind('sprints');
+drop trigger if exists kudos_notify on kudos;
+create trigger kudos_notify after insert or delete on kudos
+  for each statement execute function notify_kind('kudos');
+
 -- Users: only changes people can see (not the periodic website re-check stamp).
 drop trigger if exists users_notify on users;
 drop trigger if exists users_notify_insdel on users;

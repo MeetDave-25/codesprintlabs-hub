@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import type { DailyReport, ReportComment } from "@/lib/types";
 import { cn, formatDate, formatTime } from "@/lib/utils";
+import { MOODS, moodEmoji } from "@/lib/gamify";
 
 function TaskList({ icon, title, items, strike }: { icon: React.ReactNode; title: string; items: string[]; strike?: boolean }) {
   if (!items.length) return null;
@@ -80,6 +81,12 @@ export function ReportCard({
           {showAuthor && <div className="truncate font-semibold">{author?.full_name ?? "Unknown"}</div>}
           <div className={showAuthor ? "text-sm text-muted" : "font-semibold"}>{formatDate(report.report_date)}</div>
         </div>
+        {report.mood ? (
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-paper text-xl"
+            title={`Mood: ${MOODS[report.mood - 1].label}${report.confidence ? ` · Confidence ${report.confidence}/5` : ""}`}>
+            {moodEmoji(report.mood)}
+          </span>
+        ) : null}
         <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-sm font-bold text-lime">
           <Clock size={14} /> {report.hours} h
         </span>

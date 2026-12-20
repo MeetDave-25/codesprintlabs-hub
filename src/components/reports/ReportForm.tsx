@@ -1,6 +1,11 @@
 "use client";
 
-import { CircleCheck, CircleDashed, CircleSlash, Minus, OctagonAlert, Plus, StickyNote } from "lucide-react";
+import { CircleCheck, CircleDashed, CircleSlash, Minus, OctagonAlert, Plus, StickyNote, Timer } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useHub } from "@/components/hub/HubContext";
+import { minutesLabel } from "@/components/sprint/Sprint";
+import { api } from "@/lib/api-client";
+import { CONFIDENCE, MOODS } from "@/lib/gamify";
 import type { DailyReport, Task } from "@/lib/types";
 import { cn, localDate, toList } from "@/lib/utils";
 import { Alert } from "@/components/ui";
@@ -13,6 +18,8 @@ export interface ReportFormState {
   removed: string;
   blockers: string;
   notes: string;
+  mood: number | null;
+  confidence: number | null;
 }
 
 export const emptyReport = (date: string): ReportFormState => ({
@@ -23,6 +30,8 @@ export const emptyReport = (date: string): ReportFormState => ({
   removed: "",
   blockers: "",
   notes: "",
+  mood: null,
+  confidence: null,
 });
 
 export const reportToForm = (r: DailyReport): ReportFormState => ({
@@ -33,6 +42,8 @@ export const reportToForm = (r: DailyReport): ReportFormState => ({
   removed: r.removed.join("\n"),
   blockers: r.blockers,
   notes: r.notes,
+  mood: r.mood ?? null,
+  confidence: r.confidence ?? null,
 });
 
 export const formToPayload = (f: ReportFormState) => ({
@@ -43,6 +54,8 @@ export const formToPayload = (f: ReportFormState) => ({
   removed: toList(f.removed),
   blockers: f.blockers,
   notes: f.notes,
+  mood: f.mood,
+  confidence: f.confidence,
 });
 
 type ListKey = "completed" | "in_progress" | "removed";
@@ -78,6 +91,20 @@ export function ReportForm({
   }
 
   const chips = tasks.filter((t) => t.status !== "todo");
+
+  // Focus time tracked with sprints on this day.
+  const { live } = useHub();
+  const [tracked, setTracked] = useState<{ minutes: number; labels: string[] } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api<{ tracked: { minutes: number; labels: string[] } }>(`/api/sprints?date=${form.report_date}`)
+      .then((r) => !cancelled && setTracked(r.tracked))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [form.report_date, live.sprints]);
+  const trackedHours = tracked ? Math.round((tracked.minutes / 60) * 4) / 4 : 0;
 
   return (
     <form
@@ -118,12 +145,64 @@ export function ReportForm({
         ))}
       </div>
 
+      {tracked && tracked.minutes > 0 && (
+        <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-cream-2/60 px-4 py-3 text-sm">
+          <Timer size={16} className="shrink-0" />
+          <span className="flex-1">
+            Tracked <b>{minutesLabel(tracked.minutes)}</b> of focus sprints this day
+          </span>
+          {trackedHours > 0 && hours !== trackedHours && (
+            <button type="button" className="btn-lime btn-sm" onClick={() => setHours(trackedHours)}>
+              Use {trackedHours} h
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Team Pulse */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <span className="label">How did today feel?</span>
+          <div className="flex gap-1.5" role="radiogroup" aria-label="Mood">
+            {MOODS.map((m) => (
+              <button type="button" key={m.v} role="radio" aria-checked={form.mood === m.v} title={m.label}
+                onClick={() => setForm((f) => ({ ...f, mood: f.mood === m.v ? null : m.v }))}
+                className={cn("grid h-12 flex-1 place-items-center rounded-2xl border text-2xl transition active:scale-95",
+                  form.mood === m.v ? "border-ink bg-lime" : "border-line bg-paper grayscale-[40%] hover:grayscale-0")}>
+                <span aria-hidden>{m.emoji}</span>
+                <span className="sr-only">{m.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <span className="label">Confidence with your work</span>
+          <div className="flex gap-1.5" role="radiogroup" aria-label="Confidence">
+            {CONFIDENCE.map((c) => (
+              <button type="button" key={c.v} role="radio" aria-checked={form.confidence === c.v} title={c.label}
+                onClick={() => setForm((f) => ({ ...f, confidence: f.confidence === c.v ? null : c.v }))}
+                className={cn("h-12 flex-1 rounded-2xl border text-sm font-bold transition active:scale-95",
+                  form.confidence === c.v ? "border-ink bg-ink text-lime" : "border-line bg-paper hover:border-line-strong")}>
+                {c.v}
+              </button>
+            ))}
+          </div>
+          <p className="hint">{form.confidence ? CONFIDENCE[form.confidence - 1].label : "1 = lost · 5 = nailing it"} · only mentors see this</p>
+        </div>
+      </div>
+
       {isUpdate && <Alert tone="warn">You already submitted a report for this day — saving will update it.</Alert>}
 
-      {chips.length > 0 && (
+      {(chips.length > 0 || !!tracked?.labels.length) && (
         <div>
-          <span className="label">Add from your task board</span>
+          <span className="label">Add from your task board{tracked?.labels.length ? " and sprints" : ""}</span>
           <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap">
+            {tracked?.labels.filter((l) => !chips.some((t) => t.title === l)).map((l) => (
+              <button type="button" key={`s-${l}`} onClick={() => addLine("completed", l)}
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-paper px-3.5 text-[13px] transition hover:border-ink hover:bg-lime">
+                <Timer size={13} /> {l}
+              </button>
+            ))}
             {chips.map((t) => {
               const target: ListKey = t.status === "done" ? "completed" : t.status === "removed" ? "removed" : "in_progress";
               return (

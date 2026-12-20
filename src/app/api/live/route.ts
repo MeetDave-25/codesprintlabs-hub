@@ -2,6 +2,7 @@ import { Client } from "@neondatabase/serverless";
 import { HttpError, requireApproved } from "@/lib/server/auth";
 import { CAN_SEE_CHANNEL, MESSAGE_COLUMNS } from "@/lib/server/chat";
 import { db } from "@/lib/server/db";
+import { finishDueSprints } from "@/lib/server/sprints";
 
 /**
  * Real-time stream (Server-Sent Events). The database announces every change on
@@ -9,7 +10,8 @@ import { db } from "@/lib/server/db";
  *
  *   {t:"message", m}   a message I can see was created, edited or deleted
  *   {t:"tasks"|"reports"|"channels"|"users"}   re-fetch that kind of data
- *   {t:"ready"|"tick", now}   cursor to pass back as ?since= on reconnect
+ *   {t:"ready"|"tick", now, online}   cursor to pass back as ?since= on reconnect,
+ *                                     plus who has the hub open right now (presence)
  *
  * A stream lives a few minutes (serverless limit); the browser reconnects with
  * ?since= and gets anything it missed, so nothing is lost in between.
@@ -24,6 +26,18 @@ function directUrl() {
   const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
   return url.replace("-pooler.", ".");
+}
+
+/** Mark me as here, and list everyone seen in the last ~70 s (a stream heartbeats every 25 s). */
+async function presence(userId: string) {
+  const rows = await db()`
+    with up as (
+      insert into presence (user_id, last_seen) values (${userId}, now())
+      on conflict (user_id) do update set last_seen = now()
+    )
+    select user_id from presence where last_seen > now() - interval '70 seconds'`;
+  const online = rows.map((r) => r.user_id as string);
+  return online.includes(userId) ? online : [...online, userId];
 }
 
 async function visibleMessages(userId: string, where: string, param: string) {
@@ -56,7 +70,15 @@ export async function GET(req: Request) {
         if (!closed) controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
       };
       let queue = Promise.resolve(); // keep events in order
-      const heartbeat = setInterval(() => send({ t: "tick", now: new Date().toISOString() }), HEARTBEAT_MS);
+      const tick = async (t: "tick" | "ready") => {
+        const now = new Date().toISOString();
+        const online = await presence(userId).catch(() => null);
+        send(online ? { t, now, online } : { t, now });
+        finishDueSprints().catch(() => {}); // timers that ran out while nobody was looking
+      };
+      const heartbeat = setInterval(() => {
+        queue = queue.then(() => tick("tick")).catch(() => {});
+      }, HEARTBEAT_MS);
       const end = setTimeout(() => cleanup(), STREAM_MS);
 
       cleanup = () => {
@@ -101,7 +123,7 @@ export async function GET(req: Request) {
           const missed = await visibleMessages(userId, "updated_at > $2::timestamptz - interval '3 seconds'", since);
           for (const m of missed) send({ t: "message", m });
         }
-        send({ t: "ready", now: new Date().toISOString() });
+        await tick("ready");
       } catch (err) {
         console.error("live stream failed", err);
         cleanup();

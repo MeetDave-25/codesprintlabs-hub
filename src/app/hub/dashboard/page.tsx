@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { usePeople } from "@/components/hub/usePeople";
+import { PulseHeatmap } from "@/components/reports/Pulse";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { Avatar, EmptyState, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { api } from "@/lib/api-client";
@@ -31,6 +32,8 @@ interface InternRow {
   blockers: number;
   completed: number;
   removed: number;
+  /** Focus-sprint hours in the period (to compare with reported hours). */
+  tracked: number;
 }
 
 function csvCell(v: string | number) {
@@ -44,8 +47,38 @@ export default function DashboardPage() {
   const router = useRouter();
   const [days, setDays] = useState(7);
   const [reports, setReports] = useState<DailyReport[] | null>(null);
+  const [pulse, setPulse] = useState<DailyReport[]>([]);
+  const [tracked, setTracked] = useState<Map<string, number>>(new Map());
   const today = localDate();
   const from = addDays(today, -(days - 1));
+  const pulseFrom = addDays(today, -13);
+
+  // Moods for the pulse heatmap (always the last 2 weeks, whatever range is picked).
+  useEffect(() => {
+    if (!isStaff) return;
+    let cancelled = false;
+    api<{ reports: DailyReport[] }>(`/api/reports?from=${pulseFrom}&to=${today}`).then((r) => !cancelled && setPulse(r.reports)).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pulseFrom, today, isStaff, live.reports]);
+
+  // Focus time per intern in the range.
+  useEffect(() => {
+    if (!isStaff) return;
+    let cancelled = false;
+    api<{ days: { user_id: string; minutes: number }[] }>(`/api/sprints/stats?from=${from}&to=${today}`)
+      .then((r) => {
+        if (cancelled) return;
+        const m = new Map<string, number>();
+        r.days.forEach((d) => m.set(d.user_id, (m.get(d.user_id) ?? 0) + d.minutes / 60));
+        setTracked(m);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [from, today, isStaff, live.sprints]);
 
   useEffect(() => {
     if (!isStaff) return;
@@ -74,6 +107,7 @@ export default function DashboardPage() {
         blockers: mine.filter((r) => r.blockers).length,
         completed: mine.reduce((s, r) => s + r.completed.length, 0),
         removed: mine.reduce((s, r) => s + r.removed.length, 0),
+        tracked: tracked.get(p.id) ?? 0,
       };
     })
     .sort((a, b) => Number(a.today) - Number(b.today) || b.hours - a.hours);
@@ -83,7 +117,7 @@ export default function DashboardPage() {
     .map((p) => ({
       profile: { id: p.key, full_name: p.name, email: p.email, role: "intern", status: "pending",
         title: p.enrollments.filter(isLive).map((e) => e.internship).join(", "), avatar_color: "#2a2a2a", created_at: "" },
-      notJoined: p, count: 0, hours: 0, avg: 0, last: null, today: false, blockers: 0, completed: 0, removed: 0,
+      notJoined: p, count: 0, hours: 0, avg: 0, last: null, today: false, blockers: 0, completed: 0, removed: 0, tracked: 0,
     }));
   const allRows = [...rows, ...notJoined];
   const internCount = allRows.length;
@@ -95,10 +129,10 @@ export default function DashboardPage() {
   const hubUrl = typeof window === "undefined" ? "" : window.location.origin;
 
   function exportCsv() {
-    const header = ["Date", "Name", "Email", "Hours", "Completed", "In progress", "Removed", "Blockers", "Notes"];
+    const header = ["Date", "Name", "Email", "Hours", "Mood", "Confidence", "Completed", "In progress", "Removed", "Blockers", "Notes"];
     const lines = (reports ?? []).map((r) => {
       const p = profileMap.get(r.user_id);
-      return [r.report_date, p?.full_name ?? "", p?.email ?? "", r.hours, r.completed.join("; "),
+      return [r.report_date, p?.full_name ?? "", p?.email ?? "", r.hours, r.mood ?? "", r.confidence ?? "", r.completed.join("; "),
         r.in_progress.join("; "), r.removed.join("; "), r.blockers, r.notes].map(csvCell).join(",");
     });
     const blob = new Blob([[header.join(","), ...lines].join("\n")], { type: "text/csv" });
@@ -157,6 +191,8 @@ export default function DashboardPage() {
           <Stat label="With blockers" value={blockerCount} alert={blockerCount > 0} />
         </div>
 
+        <PulseHeatmap reports={pulse} interns={interns} today={today} />
+
         <section>
           <h2 className="eyebrow mb-3">Interns · tap one to see all their reports</h2>
           {allRows.length === 0 ? (
@@ -175,7 +211,9 @@ export default function DashboardPage() {
                         {r.blockers > 0 && <OctagonAlert size={15} className="shrink-0 text-orange-500" />}
                       </span>
                       <span className="block truncate text-sm text-muted">
-                        {r.notJoined ? r.profile.title || r.profile.email : `${r.hours.toFixed(1)} h · ${r.count} reports · ${r.completed} done`}
+                        {r.notJoined
+                          ? r.profile.title || r.profile.email
+                          : `${r.hours.toFixed(1)} h${r.tracked ? ` (${r.tracked.toFixed(1)} tracked)` : ""} · ${r.count} reports · ${r.completed} done`}
                       </span>
                     </span>
                     {r.notJoined ? invite(r) : status(r)}
@@ -185,13 +223,14 @@ export default function DashboardPage() {
 
               {/* Desktop table */}
               <div className="card hidden overflow-x-auto lg:block">
-                <table className="w-full min-w-[760px] text-sm">
+                <table className="w-full min-w-[840px] text-sm">
                   <thead className="border-b border-line text-left text-xs text-muted uppercase">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Intern</th>
                       <th className="px-4 py-3 font-semibold">Today</th>
                       <th className="px-4 py-3 text-right font-semibold">Reports</th>
                       <th className="px-4 py-3 text-right font-semibold">Hours</th>
+                      <th className="px-4 py-3 text-right font-semibold" title="Hours tracked with focus sprints">Tracked</th>
                       <th className="px-4 py-3 text-right font-semibold">Avg / day</th>
                       <th className="px-4 py-3 text-right font-semibold">Done</th>
                       <th className="px-4 py-3 text-right font-semibold">Removed</th>
@@ -216,11 +255,18 @@ export default function DashboardPage() {
                         </td>
                         <td className="px-4 py-3">{status(r)}</td>
                         {r.notJoined ? (
-                          <td colSpan={6} className="px-5 py-3 text-right">{invite(r)}</td>
+                          <td colSpan={7} className="px-5 py-3 text-right">{invite(r)}</td>
                         ) : (
                           <>
                             <td className="px-4 py-3 text-right">{r.count}</td>
                             <td className="px-4 py-3 text-right font-semibold">{r.hours.toFixed(1)}</td>
+                            <td className="px-4 py-3 text-right" title={r.tracked ? `${Math.round((r.tracked / Math.max(r.hours, 0.01)) * 100)}% of reported hours tracked` : "No sprints"}>
+                              {r.tracked ? (
+                                <span className={cn("font-medium", r.hours > 0 && r.tracked / r.hours < 0.5 ? "text-muted" : "text-ink")}>{r.tracked.toFixed(1)}</span>
+                              ) : (
+                                <span className="text-faint">—</span>
+                              )}
+                            </td>
                             <td className="px-4 py-3 text-right">{r.avg.toFixed(1)}</td>
                             <td className="px-4 py-3 text-right">{r.completed}</td>
                             <td className="px-4 py-3 text-right text-muted">{r.removed}</td>

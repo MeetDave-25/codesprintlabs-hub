@@ -22,11 +22,11 @@ export function EmptyState({ icon, title, text, action }: { icon: React.ReactNod
   );
 }
 
-export function Alert({ tone, children }: { tone: "ok" | "error" | "warn"; children: React.ReactNode }) {
+export function Alert({ tone, children, className }: { tone: "ok" | "error" | "warn"; children: React.ReactNode; className?: string }) {
   const styles = {
     ok: "bg-lime-soft text-ink border-lime",
     error: "bg-red-50 text-red-800 border-red-200",
     warn: "bg-amber-50 text-amber-900 border-amber-200",
   }[tone];
-  return <p className={cn("rounded-2xl border px-4 py-3 text-sm", styles)}>{children}</p>;
+  return <p className={cn("rounded-2xl border px-4 py-3 text-sm", styles, className)}>{children}</p>;
 }

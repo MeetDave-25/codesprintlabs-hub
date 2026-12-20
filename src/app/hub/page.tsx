@@ -1,11 +1,16 @@
 "use client";
 
-import { ArrowUpRight, Check, Flame, Hash, KanbanSquare } from "lucide-react";
+import { ArrowUpRight, Check, Flame, Hash, Heart, KanbanSquare, Timer, Zap } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
+import { StaffHome } from "@/components/hub/StaffHome";
 import { InstallCard } from "@/components/hub/InstallApp";
 import { EnableNotificationsCard } from "@/components/hub/NotificationSettings";
+import { clock, minutesLabel, remaining, useSprint } from "@/components/sprint/Sprint";
+import { GiveKudosSheet, KudosCard } from "@/components/team/Kudos";
+import { Leaderboard, LevelCard } from "@/components/team/Progress";
+import { useGame, useKudos } from "@/components/team/useGame";
 import { PriorityBadge, Spinner, STATUS_META } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import type { DailyReport, Task } from "@/lib/types";
@@ -24,9 +29,18 @@ function streak(reports: DailyReport[], today: string): number {
 }
 
 export default function HomePage() {
+  const { isStaff } = useHub();
+  return isStaff ? <StaffHome /> : <InternHome />;
+}
+
+function InternHome() {
   const { me, channels, live } = useHub();
   const [reports, setReports] = useState<DailyReport[] | null>(null);
   const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [giving, setGiving] = useState(false);
+  const game = useGame();
+  const kudos = useKudos();
+  const sprint = useSprint();
   const today = localDate();
 
   useEffect(() => {
@@ -45,6 +59,7 @@ export default function HomePage() {
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const popular = channels.filter((c) => !c.is_dm).slice(0, 4);
+  const mine = game?.players.find((p) => p.user_id === me.id);
   const maxH = Math.max(8, ...week.map((d) => reports.find((r) => r.report_date === d)?.hours ?? 0));
 
   return (
@@ -140,6 +155,47 @@ export default function HomePage() {
         </section>
       </div>
 
+      <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {mine ? <LevelCard player={mine} dark={false} /> : <div className="card min-h-40" />}
+
+        {/* Focus sprint */}
+        <section className={cn("rounded-[28px] p-6", sprint.mine ? "bg-lime" : "card")}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className={cn("eyebrow", sprint.mine && "text-ink/60")}>{sprint.mine ? "Sprinting" : "Focus sprint"}</p>
+              {sprint.mine ? (
+                <p className="mt-2 text-4xl font-bold tracking-tight tabular-nums">{clock(remaining(sprint.mine, sprint.now))}</p>
+              ) : (
+                <p className="mt-2 text-[22px] leading-tight font-bold tracking-tight">
+                  Heads-down for <span className="serif-accent">25 minutes?</span>
+                </p>
+              )}
+            </div>
+            <span className={cn("grid h-11 w-11 shrink-0 place-items-center rounded-2xl", sprint.mine ? "bg-ink text-lime" : "bg-lime")}>
+              <Timer size={20} />
+            </span>
+          </div>
+          <p className={cn("mt-2 text-sm", sprint.mine ? "text-ink/70" : "text-muted")}>
+            {sprint.mine?.label ? `“${sprint.mine.label}” · ` : ""}Today: {minutesLabel(sprint.tracked.minutes)} focused
+            {sprint.live.length > (sprint.mine ? 1 : 0) ? ` · ${sprint.live.length - (sprint.mine ? 1 : 0)} teammate${sprint.live.length - (sprint.mine ? 1 : 0) === 1 ? "" : "s"} sprinting` : ""}
+          </p>
+          <button className={cn("btn-sm mt-4", sprint.mine ? "btn-outline border-ink" : "btn-primary")} onClick={sprint.openSheet}>
+            <Zap size={14} /> {sprint.mine ? "Open timer" : "Start a sprint"}
+          </button>
+        </section>
+
+        {/* Team snapshot */}
+        <section className="card p-5 md:col-span-2 xl:col-span-1">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold tracking-tight">This week&apos;s top shippers</h2>
+            <Link href="/hub/team" className="text-sm font-semibold underline decoration-lime decoration-2 underline-offset-4">Team</Link>
+          </div>
+          <div className="-mx-3 mt-2">{game ? <Leaderboard players={game.players} mode="week" limit={3} /> : <Spinner className="min-h-24" />}</div>
+          {kudos?.[0] && <div className="mt-3"><KudosCard k={kudos[0]} compact /></div>}
+          <button className="btn-outline btn-sm mt-3 w-full" onClick={() => setGiving(true)}><Heart size={14} /> Give kudos</button>
+        </section>
+      </div>
+
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-[1.4fr_1fr]">
         <section className="card p-5 sm:p-6">
           <h2 className="text-lg font-bold tracking-tight">Your open tasks</h2>
@@ -174,6 +230,7 @@ export default function HomePage() {
           </div>
         </section>
       </div>
+      {giving && <GiveKudosSheet onClose={() => setGiving(false)} />}
     </div>
   );
 }

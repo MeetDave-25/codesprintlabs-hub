@@ -17,6 +17,7 @@ import { NotificationsSheet } from "./NotificationSettings";
 import { PendingScreen } from "./PendingScreen";
 import { MenuSheet, NewChannelSheet, NewDmSheet, ProfileSheet } from "./sheets";
 import { Sidebar } from "./Sidebar";
+import { SprintPill, SprintProvider } from "@/components/sprint/Sprint";
 
 export type SheetName = "channel" | "dm" | "profile" | "menu" | "notifications" | "install";
 
@@ -42,7 +43,9 @@ export function HubShell({ children }: { children: React.ReactNode }) {
 
   return (
     <HubProvider me={me}>
-      <Workspace>{children}</Workspace>
+      <SprintProvider>
+        <Workspace>{children}</Workspace>
+      </SprintProvider>
     </HubProvider>
   );
 }
@@ -50,7 +53,7 @@ export function HubShell({ children }: { children: React.ReactNode }) {
 function Workspace({ children }: { children: React.ReactNode }) {
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const pathname = usePathname();
-  const { me } = useHub();
+  const { me, isStaff } = useHub();
   const online = useOnline();
   // Conversations get the full screen on mobile (their own header + composer).
   const inConversation = pathname.startsWith("/hub/c/");
@@ -67,6 +70,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
               <span className="text-[15px] font-bold tracking-tight">Intern Hub</span>
             </span>
             <span className="flex items-center gap-1">
+              {!isStaff && <SprintPill className="mr-1" />}
               <button onClick={() => setSheet("notifications")} aria-label="Notifications" className="icon-btn">
                 <Bell size={20} />
               </button>

@@ -20,7 +20,7 @@ export function ChannelList({
   onNewChannel?: () => void;
   onNewDm: () => void;
 }) {
-  const { me, channels, unread, dmPartner, isStaff } = useHub();
+  const { me, channels, unread, dmPartner, isStaff, online } = useHub();
   const pathname = usePathname();
   const dark = variant === "dark";
   const publicChannels = channels.filter((c) => !c.is_dm);
@@ -84,7 +84,7 @@ export function ChannelList({
           const isUnread = unread.has(c.id) && !active;
           return (
             <Link key={c.id} href={href} className={row(active, isUnread)}>
-              <Avatar profile={p} size={dark ? 22 : 30} />
+              <Avatar profile={p} size={dark ? 22 : 30} online={p && p.id !== me.id ? online.has(p.id) : undefined} />
               <span className="truncate">{p ? (p.id === me.id ? `${p.full_name} (you)` : p.full_name) : "…"}</span>
               {isUnread && dot}
             </Link>

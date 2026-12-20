@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Alert, Avatar, RoleBadge, Sheet } from "@/components/ui";
 import { api } from "@/lib/api-client";
-import { NAV } from "@/lib/nav";
+import { mobileTabs, navFor } from "@/lib/nav";
 import type { Profile } from "@/lib/types";
 import { logout } from "./actions";
 import { InstallMenuRow } from "./InstallApp";
@@ -61,7 +61,7 @@ export function NewChannelSheet({ onClose }: { onClose: () => void }) {
 }
 
 export function NewDmSheet({ onClose }: { onClose: () => void }) {
-  const { profiles, me, refreshChannels } = useHub();
+  const { profiles, me, refreshChannels, online } = useHub();
   const router = useRouter();
   const [q, setQ] = useState("");
   const people = profiles
@@ -85,7 +85,7 @@ export function NewDmSheet({ onClose }: { onClose: () => void }) {
         {people.map((p) => (
           <li key={p.id}>
             <button onClick={() => open(p.id)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-cream-2">
-              <Avatar profile={p} size={40} />
+              <Avatar profile={p} size={40} online={p.id !== me.id ? online.has(p.id) : undefined} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">
                   {p.full_name} {p.id === me.id && <span className="font-normal text-muted">(you)</span>}
@@ -155,10 +155,11 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Mobile "More" menu: staff pages, profile, log out. */
+/** Mobile "More" menu: Team, staff pages, profile, log out. */
 export function MenuSheet({ onClose, openSheet }: { onClose: () => void; openSheet: (s: SheetName) => void }) {
   const { me, isStaff } = useHub();
-  const items = NAV.filter((n) => n.staffOnly && isStaff);
+  const tabs = new Set(mobileTabs(isStaff).map((t) => t.href));
+  const items = navFor(isStaff).filter((n) => !tabs.has(n.href));
 
   return (
     <Sheet open onClose={onClose} title="Menu">

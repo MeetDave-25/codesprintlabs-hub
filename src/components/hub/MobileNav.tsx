@@ -3,15 +3,15 @@
 import { Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { isActive, NAV } from "@/lib/nav";
+import { isActive, mobileTabs } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { useHub } from "./HubContext";
 
 /** Bottom tab bar for phones and tablets (hidden on lg+). */
 export function MobileNav({ onMenu }: { onMenu: () => void }) {
   const pathname = usePathname();
-  const { unread } = useHub();
-  const tabs = NAV.filter((n) => !n.staffOnly);
+  const { unread, isStaff } = useHub();
+  const tabs = mobileTabs(isStaff);
 
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-cream/95 backdrop-blur-md lg:hidden" aria-label="Main">

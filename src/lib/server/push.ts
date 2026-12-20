@@ -1,7 +1,9 @@
 import "server-only";
 import webpush from "web-push";
+import { moodEmoji } from "@/lib/gamify";
 import type { NotifyKey, PushPayload } from "@/lib/notify";
 import type { Profile } from "@/lib/types";
+import { mentionedIds, plainText } from "./chat";
 import { db } from "./db";
 
 let configured: boolean | null = null;
@@ -64,38 +66,105 @@ export function safely(job: () => Promise<unknown>) {
 
 // ---------- What triggers a notification --------------------------------
 
-/** New chat message: DM → the other person; channel → everyone else. */
-export async function notifyMessage(me: Profile, channelId: string, text: string) {
+/**
+ * New chat message.
+ *  - @mentioned people get a "mentions" push (and not the generic one).
+ *  - Thread reply → people in that thread (its starter + repliers), as "mentions".
+ *  - Otherwise: DM → the other person ("dms"); channel → everyone else ("channels").
+ */
+export async function notifyMessage(me: Profile, channelId: string, raw: string, parentId: string | null = null) {
   const [ch] = await db()`
     select c.is_dm, c.name, coalesce(array_agg(m.user_id) filter (where m.user_id is not null), '{}') as members
     from channels c left join channel_members m on m.channel_id = c.id
     where c.id = ${channelId} group by c.id`;
   if (!ch) return;
-  const url = `/hub/c/${channelId}`;
-  if (ch.is_dm) {
-    const to = (ch.members as string[]).filter((id) => id !== me.id);
-    await pushTo(to, "dms", { title: me.full_name, body: text, url, tag: `chat-${channelId}` });
-  } else {
-    const rows = await db()`select id from users where status = 'approved' and id <> ${me.id}`;
-    await pushTo(rows.map((r) => r.id as string), "channels", {
-      title: `#${ch.name} · ${me.full_name}`,
+  const text = await plainText(raw);
+  const url = `/hub/c/${channelId}${parentId ? `?thread=${parentId}` : ""}`;
+  const where = ch.is_dm ? me.full_name : `#${ch.name}`;
+  // Only people who can see this conversation.
+  const audience: string[] = ch.is_dm
+    ? (ch.members as string[])
+    : (await db()`select id from users where status = 'approved'`).map((r) => r.id as string);
+  const canSee = new Set(audience.filter((id) => id !== me.id));
+
+  const mentioned = mentionedIds(raw).filter((id) => canSee.has(id));
+  if (mentioned.length) {
+    await pushTo(mentioned, "mentions", {
+      title: `@ ${me.full_name} mentioned you${ch.is_dm ? "" : ` in ${where}`}`,
       body: text,
       url,
-      tag: `chat-${channelId}`,
+      tag: `mention-${parentId ?? channelId}`,
     });
+  }
+  const skip = new Set(mentioned);
+
+  if (parentId) {
+    const [t] = await db()`
+      select array_remove(array_agg(distinct x.user_id), null) as people from (
+        select user_id from messages where id = ${parentId}
+        union all select user_id from messages where parent_id = ${parentId} and deleted_at is null) x`;
+    const to = ((t?.people ?? []) as string[]).filter((id) => canSee.has(id) && !skip.has(id));
+    await pushTo(to, "mentions", {
+      title: `↩ ${me.full_name} replied in a thread${ch.is_dm ? "" : ` in ${where}`}`,
+      body: text,
+      url,
+      tag: `thread-${parentId}`,
+    });
+    return;
+  }
+
+  const rest = [...canSee].filter((id) => !skip.has(id));
+  if (ch.is_dm) {
+    await pushTo(rest, "dms", { title: me.full_name, body: text, url, tag: `chat-${channelId}` });
+  } else {
+    await pushTo(rest, "channels", { title: `${where} · ${me.full_name}`, body: text, url, tag: `chat-${channelId}` });
   }
 }
 
-/** New daily report → mentors and admins. */
-export async function notifyReport(me: Profile, r: { hours: number; completed: string[]; in_progress: string[]; blockers: string }) {
+
+/** New daily report → mentors and admins (with a heads-up after several rough days). */
+export async function notifyReport(
+  me: Profile,
+  r: { hours: number; completed: string[]; in_progress: string[]; blockers: string; mood?: number | null },
+) {
   const rows = await db()`select id from users where status = 'approved' and role in ('admin', 'mentor') and id <> ${me.id}`;
   const parts = [`${r.hours} h`, `${r.completed.length} done`, `${r.in_progress.length} in progress`];
+  if (r.mood) parts.unshift(moodEmoji(r.mood));
   if (r.blockers) parts.push(`⚠ blocker: ${r.blockers}`);
+  let title = `📝 ${me.full_name} submitted a daily report`;
+  if (r.mood && r.mood <= 2) {
+    const recent = await db()`
+      select mood from daily_reports where user_id = ${me.id} order by report_date desc limit 3`;
+    if (recent.length === 3 && recent.every((x) => x.mood != null && x.mood <= 2)) {
+      title = `💛 ${me.full_name} has had 3 rough days in a row`;
+      parts.push("Maybe check in with them");
+    }
+  }
   await pushTo(rows.map((x) => x.id as string), "reports", {
-    title: `📝 ${me.full_name} submitted a daily report`,
+    title,
     body: parts.join(" · "),
     url: "/hub/dashboard",
     tag: `report-${me.id}`,
+  });
+}
+
+/** Kudos → the person who received them. */
+export async function notifyKudos(me: Profile, toUser: string, emoji: string, message: string) {
+  await pushTo([toUser], "kudos", {
+    title: `${emoji} ${me.full_name} gave you kudos`,
+    body: message,
+    url: "/hub/team",
+    tag: "kudos",
+  });
+}
+
+/** Sprint finished (sent by whoever ends it, so it also reaches a closed laptop's phone). */
+export async function notifySprintDone(userId: string, label: string, minutes: number) {
+  await pushTo([userId], null, {
+    title: `⏱ Sprint done: ${minutes} min of focus`,
+    body: label ? `“${label}” — nice work. Take a short break.` : "Nice work. Take a short break.",
+    url: "/hub",
+    tag: "sprint",
   });
 }
 

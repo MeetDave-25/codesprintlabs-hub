@@ -139,11 +139,13 @@ function SummaryTile({ label, value, hint, tone, onClick }: { label: string; val
 function PersonRow({ person: p, isMe, hubUrl, onOpen }: { person: Person; isMe: boolean; hubUrl: string; onOpen: () => void }) {
   const meta = ACCESS_META[p.access];
   // Show live internships first; withdrawn/rejected ones after.
+  const { online } = useHub();
   const enrollments = [...p.enrollments].sort((a, b) => Number(isLive(b)) - Number(isLive(a)));
   return (
     <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()}
       className="flex cursor-pointer items-center gap-3 p-4 transition hover:bg-cream-2/60">
-      <Avatar profile={p.profile ?? { full_name: p.name, avatar_color: "#2a2a2a" }} size={44} />
+      <Avatar profile={p.profile ?? { full_name: p.name, avatar_color: "#2a2a2a" }} size={44}
+        online={p.profile ? online.has(p.profile.id) : undefined} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="truncate font-semibold">{p.name || p.email}</span>

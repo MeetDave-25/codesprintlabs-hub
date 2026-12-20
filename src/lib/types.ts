@@ -29,11 +29,17 @@ export interface Message {
   id: string;
   channel_id: string;
   user_id: string | null;
+  /** Set on thread replies: the thread's first message. */
+  parent_id?: string | null;
   body: string;
   created_at: string;
   edited_at: string | null;
   deleted?: boolean;
   updated_at: string;
+  reply_count?: number;
+  last_reply_at?: string | null;
+  reply_users?: string[];
+  reactions?: { emoji: string; users: string[] }[];
   /** Client-only: shown instantly while the server saves it / saving failed. */
   pending?: boolean;
   failed?: boolean;
@@ -49,6 +55,9 @@ export interface DailyReport {
   removed: string[];
   blockers: string;
   notes: string;
+  /** Team Pulse, 1–5 (optional). */
+  mood?: number | null;
+  confidence?: number | null;
   created_at: string;
   updated_at: string;
   comment_count?: number;
@@ -73,4 +82,23 @@ export interface Task {
   due_date: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface Sprint {
+  id: string;
+  user_id: string;
+  label: string;
+  planned_minutes: number;
+  started_at: string;
+  ended_at: string | null;
+  minutes: number | null;
+}
+
+export interface Kudos {
+  id: string;
+  from_user: string;
+  to_user: string;
+  emoji: string;
+  message: string;
+  created_at: string;
 }

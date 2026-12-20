@@ -9,7 +9,8 @@ import type { Channel, Message, Profile } from "@/lib/types";
 type Listener = (m: Message) => void;
 
 /** Kinds of data the live stream says to re-fetch. */
-export type LiveKind = "tasks" | "reports" | "channels" | "users";
+export type LiveKind = "tasks" | "reports" | "channels" | "users" | "sprints" | "kudos";
+const LIVE_KINDS: LiveKind[] = ["tasks", "reports", "channels", "users", "sprints", "kudos"];
 type LiveVersions = Record<LiveKind, number>;
 
 interface HubState {
@@ -28,12 +29,17 @@ interface HubState {
   onMessage: (fn: Listener) => () => void;
   /** Bumps whenever that kind of data changes anywhere: add it to an effect's deps to re-fetch. */
   live: LiveVersions;
+  /** People with the hub open right now. */
+  online: Set<string>;
   /** Notification settings (what to pop up / push) and the server's push key. */
   prefs: NotifyPrefs;
   vapidKey: string | null;
   updatePrefs: (changes: Partial<NotifyPrefs>) => Promise<void>;
   /** Is this conversation open on screen right now? */
   isActiveChannel: (id: string) => boolean;
+  /** The thread open on screen (its first message's id), if any. */
+  setActiveThread: (id: string | null) => void;
+  isActiveThread: (id: string) => boolean;
   channelLabel: (c: Channel) => string;
   dmPartner: (c: Channel) => Profile | undefined;
 }
@@ -51,10 +57,12 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [unread, setUnread] = useState<Set<string>>(new Set());
-  const [live, setLive] = useState<LiveVersions>({ tasks: 0, reports: 0, channels: 0, users: 0 });
+  const [live, setLive] = useState<LiveVersions>({ tasks: 0, reports: 0, channels: 0, users: 0, sprints: 0, kudos: 0 });
+  const [online, setOnline] = useState<Set<string>>(() => new Set([initialMe.id]));
   const [prefs, setPrefs] = useState<NotifyPrefs>(() => withDefaults({}));
   const [vapidKey, setVapidKey] = useState<string | null>(null);
   const activeRef = useRef<string | null>(null);
+  const threadRef = useRef<string | null>(null);
   const listeners = useRef(new Set<Listener>());
   const channelIds = useRef(new Set<string>());
   const seen = useRef(new Map<string, string>()); // message id → updated_at already dispatched
@@ -89,6 +97,10 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
   }, []);
 
   const isActiveChannel = useCallback((id: string) => activeRef.current === id, []);
+  const isActiveThread = useCallback((id: string) => threadRef.current === id, []);
+  const setActiveThread = useCallback((id: string | null) => {
+    threadRef.current = id;
+  }, []);
 
   useEffect(() => {
     api<{ users: Profile[] }>("/api/users").then(({ users }) => setProfiles(users)).catch(() => {});
@@ -119,7 +131,8 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
       if (seen.current.size > 2000) seen.current.clear();
       listeners.current.forEach((fn) => fn(m));
       if (!channelIds.current.has(m.channel_id)) refreshChannels().catch(() => {}); // someone opened a DM with me
-      if (isNew && m.channel_id !== activeRef.current && m.user_id !== me.id) {
+      // Thread replies don't mark the whole conversation unread (mentions still pop up).
+      if (isNew && !m.parent_id && m.channel_id !== activeRef.current && m.user_id !== me.id) {
         setUnread((prev) => (prev.has(m.channel_id) ? prev : new Set(prev).add(m.channel_id)));
       }
     }
@@ -141,7 +154,7 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
       const source = new EventSource(`/api/live${since ? `?since=${encodeURIComponent(since)}` : ""}`);
       es = source;
       source.onmessage = (e) => {
-        let ev: { t: string; now?: string; m?: Message };
+        let ev: { t: string; now?: string; m?: Message; online?: string[] };
         try {
           ev = JSON.parse(e.data);
         } catch {
@@ -149,10 +162,20 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
         }
         if (ev.t === "message" && ev.m) dispatch(ev.m);
         else if (ev.t === "ready" || ev.t === "tick") {
+          // (Re)connected: refresh people and channels too, in case the first load failed
+          // or something changed while this tab was offline.
+          if (ev.t === "ready" && !connected) {
+            refreshChannels().catch(() => {});
+            refreshProfiles().catch(() => {});
+          }
           connected = true;
           failures = 0;
           if (ev.now) since = ev.now;
-        } else if (ev.t === "tasks" || ev.t === "reports" || ev.t === "channels" || ev.t === "users") bump(ev.t);
+          if (ev.online) {
+            const next = ev.online;
+            setOnline((prev) => (prev.size === next.length && next.every((x) => prev.has(x)) ? prev : new Set(next)));
+          }
+        } else if ((LIVE_KINDS as string[]).includes(ev.t)) bump(ev.t as LiveKind);
       };
       source.onerror = () => {
         // Server ended the stream (normal every few minutes) or the network dropped.
@@ -252,10 +275,13 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
     setMe,
     onMessage,
     live,
+    online,
     prefs,
     vapidKey,
     updatePrefs,
     isActiveChannel,
+    setActiveThread,
+    isActiveThread,
     channelLabel,
     dmPartner,
   };

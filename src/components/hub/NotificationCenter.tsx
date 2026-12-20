@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
+import { decodeMentions, mentionsUser } from "@/lib/mentions";
 import type { Message, Profile } from "@/lib/types";
 import { useHub } from "./HubContext";
 
@@ -20,7 +21,7 @@ const SHOW_MS = 6000;
 
 /** Short, soft two-note chime (Web Audio, no sound file needed). */
 let audio: AudioContext | null = null;
-function chime() {
+export function chime() {
   try {
     audio ??= new AudioContext();
     const now = audio.currentTime;
@@ -50,10 +51,12 @@ const plain = (s: string) => s.replace(/[*_`>#]/g, "").replace(/\s+/g, " ").trim
  * Also keeps an unread count in the tab title and opens links from tapped notifications.
  */
 export function NotificationCenter() {
-  const { onMessage, me, isStaff, prefs, profileMap, channels, channelLabel, isActiveChannel, unread } = useHub();
+  const { onMessage, me, isStaff, prefs, profileMap, channels, channelLabel, isActiveChannel, isActiveThread, unread } = useHub();
   const router = useRouter();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seen = useRef(new Set<string>());
+  // Who started / replied in each thread, so I hear about replies in threads I'm part of.
+  const threads = useRef(new Map<string, { user_id: string | null; reply_users: string[] }>());
   const ctx = useRef({ prefs, profileMap, channels, channelLabel, isStaff });
   useEffect(() => {
     ctx.current = { prefs, profileMap, channels, channelLabel, isStaff };
@@ -61,19 +64,58 @@ export function NotificationCenter() {
 
   const dismiss = useCallback((id: string) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
+  const show = useCallback(
+    (toast: Toast) => {
+      setToasts((t) => [toast, ...t.filter((x) => x.id !== toast.id)].slice(0, 3));
+      setTimeout(() => dismiss(toast.id), SHOW_MS);
+      if (ctx.current.prefs.sound) chime();
+    },
+    [dismiss],
+  );
+
   useEffect(
     () =>
       onMessage((m: Message) => {
+        if (!m.parent_id) threads.current.set(m.id, { user_id: m.user_id, reply_users: m.reply_users ?? [] });
         if (m.user_id === me.id || m.edited_at || m.deleted || seen.current.has(m.id)) return;
         seen.current.add(m.id);
         if (Date.now() - new Date(m.created_at).getTime() > 120_000) return; // catch-up after reconnect: not "new"
         if (document.visibilityState !== "visible") return; // push notification handles it
-        if (isActiveChannel(m.channel_id)) return; // already looking at it
 
         const { prefs, profileMap, channels, channelLabel, isStaff } = ctx.current;
         const channel = channels.find((c) => c.id === m.channel_id);
         const isDm = channel ? channel.is_dm : true; // unknown channel = someone just opened a DM with me
         const bot = m.user_id === null;
+        const where = channel && !channel.is_dm ? ` in ${channelLabel(channel)}` : "";
+        const text = plain(decodeMentions(m.body, profileMap)).slice(0, 180);
+        const mentioned = mentionsUser(m.body, me.id);
+
+        if (m.parent_id) {
+          // A reply: tell me if I'm mentioned or already in that thread (and not looking at it).
+          const parentId = m.parent_id;
+          if (isActiveThread(parentId) || !prefs.mentions) return;
+          setTimeout(() => {
+            // The thread's own update (with its reply list) arrives right after the reply.
+            const t = threads.current.get(parentId);
+            const involved = mentioned || t?.user_id === me.id || !!t?.reply_users.includes(me.id);
+            if (!involved) return;
+            const author = profileMap.get(m.user_id!);
+            show({
+              id: m.id,
+              title: mentioned ? `@ ${author?.full_name ?? "Someone"} mentioned you${where}` : `↩ ${author?.full_name ?? "Someone"} replied in a thread${where}`,
+              body: text,
+              href: `/hub/c/${m.channel_id}?thread=${parentId}`,
+              author,
+            });
+          }, 500);
+          return;
+        }
+        if (isActiveChannel(m.channel_id)) return; // already looking at it
+        if (mentioned && prefs.mentions) {
+          const author = profileMap.get(m.user_id!);
+          show({ id: m.id, title: `@ ${author?.full_name ?? "Someone"} mentioned you${where}`, body: text, href: `/hub/c/${m.channel_id}`, author });
+          return;
+        }
         if (bot ? !(isStaff && prefs.reports) : isDm ? !prefs.dms : !prefs.channels) return;
 
         const author = bot ? null : profileMap.get(m.user_id!);
@@ -82,12 +124,9 @@ export function NotificationCenter() {
           : isDm
             ? author?.full_name ?? "New message"
             : `${author?.full_name ?? "Someone"} in ${channel ? channelLabel(channel) : "a channel"}`;
-        const toast: Toast = { id: m.id, title, body: plain(m.body).slice(0, 180), href: `/hub/c/${m.channel_id}`, author };
-        setToasts((t) => [toast, ...t].slice(0, 3));
-        setTimeout(() => dismiss(toast.id), SHOW_MS);
-        if (prefs.sound) chime();
+        show({ id: m.id, title, body: text, href: `/hub/c/${m.channel_id}`, author });
       }),
-    [onMessage, me.id, isActiveChannel, dismiss],
+    [onMessage, me.id, isActiveChannel, isActiveThread, show],
   );
 
   // Unread count in the browser tab, and as a badge on the installed app's icon.
@@ -102,7 +141,10 @@ export function NotificationCenter() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     const onSwMessage = (e: MessageEvent) => {
-      if (e.data?.type === "navigate" && typeof e.data.url === "string") router.push(new URL(e.data.url).pathname);
+      if (e.data?.type === "navigate" && typeof e.data.url === "string") {
+        const u = new URL(e.data.url);
+        router.push(u.pathname + u.search);
+      }
     };
     navigator.serviceWorker.addEventListener("message", onSwMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onSwMessage);
