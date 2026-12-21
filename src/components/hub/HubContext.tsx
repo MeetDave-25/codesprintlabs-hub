@@ -130,6 +130,12 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
       seen.current.set(m.id, m.updated_at);
       if (seen.current.size > 2000) seen.current.clear();
       listeners.current.forEach((fn) => fn(m));
+      if (isNew && !m.parent_id) {
+        // Keep the inbox preview current without re-fetching channels.
+        setChannels((prev) =>
+          prev.map((c) => (c.id === m.channel_id ? { ...c, last: { user_id: m.user_id, body: m.body, created_at: m.created_at } } : c)),
+        );
+      }
       if (!channelIds.current.has(m.channel_id)) refreshChannels().catch(() => {}); // someone opened a DM with me
       // Thread replies don't mark the whole conversation unread (mentions still pop up).
       if (isNew && !m.parent_id && m.channel_id !== activeRef.current && m.user_id !== me.id) {

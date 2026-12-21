@@ -59,16 +59,16 @@ export function PulseHeatmap({ reports, interns, today }: { reports: DailyReport
         </div>
       )}
 
-      <div className="card overflow-x-auto p-4">
+      <div className="card overflow-x-auto p-2 sm:p-4">
         {interns.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted">No interns yet.</p>
         ) : (
-          <table className="w-full min-w-[520px] border-separate border-spacing-1 text-sm">
+          <table className="w-full table-fixed border-separate border-spacing-1 text-sm">
             <thead>
               <tr className="text-xs text-muted">
-                <th className="text-left font-semibold">Intern</th>
+                <th className="w-24 text-left font-semibold sm:w-56">Intern</th>
                 {days.map((d) => (
-                  <th key={d} className="w-12 font-semibold">
+                  <th key={d} className="font-semibold">
                     {new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: "short" }).slice(0, 2)}
                   </th>
                 ))}
@@ -80,7 +80,10 @@ export function PulseHeatmap({ reports, interns, today }: { reports: DailyReport
                   <td className="pr-2">
                     <Link href={`/hub/interns/${p.id}`} className="flex items-center gap-2 hover:underline">
                       <Avatar profile={p} size={24} />
-                      <span className="max-w-40 truncate font-medium">{p.full_name}</span>
+                      <span className="min-w-0 truncate font-medium">
+                        <span className="sm:hidden">{p.full_name.split(" ")[0]}</span>
+                        <span className="hidden sm:inline">{p.full_name}</span>
+                      </span>
                     </Link>
                   </td>
                   {days.map((d) => {
@@ -90,7 +93,7 @@ export function PulseHeatmap({ reports, interns, today }: { reports: DailyReport
                       : `${d}: no report`;
                     return (
                       <td key={d} title={title}
-                        className={cn("h-10 rounded-xl text-center text-lg",
+                        className={cn("h-9 rounded-lg text-center text-base sm:h-10 sm:rounded-xl sm:text-lg",
                           r ? (r.mood ? MOOD_BG[r.mood] : "bg-paper ring-1 ring-line") : "bg-transparent ring-1 ring-dashed ring-line")}>
                         {r?.mood ? MOODS[r.mood - 1].emoji : r ? <span className="text-xs text-muted">✓</span> : ""}
                       </td>

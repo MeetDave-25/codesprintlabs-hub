@@ -134,3 +134,12 @@ body {
 @utility toast-in {
   animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+/* Phones: 16px+ text in form fields stops iOS Safari from zooming in on focus. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em) !important;
+  }
+}

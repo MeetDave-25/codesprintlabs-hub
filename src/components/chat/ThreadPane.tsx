@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
@@ -39,11 +39,21 @@ function Thread({ channelId, threadId, title }: { channelId: string; threadId: s
   const stick = useRef(true);
   const { send, retry } = useSend(channelId, threadId, me.id, setReplies);
 
-  const close = () => router.replace(pathname, { scroll: false });
+  const close = () => {
+    if (sessionStorage.getItem("thread-pushed") === threadId) {
+      sessionStorage.removeItem("thread-pushed");
+      router.back();
+    } else {
+      router.replace(pathname, { scroll: false });
+    }
+  };
 
   useEffect(() => {
     setActiveThread(threadId);
-    return () => setActiveThread(null);
+    return () => {
+      setActiveThread(null);
+      if (sessionStorage.getItem("thread-pushed") === threadId) sessionStorage.removeItem("thread-pushed");
+    };
   }, [threadId, setActiveThread]);
 
   useEffect(() => {
@@ -103,12 +113,15 @@ function Thread({ channelId, threadId, title }: { channelId: string; threadId: s
 
   return (
     <aside className="fixed inset-0 z-50 flex flex-col bg-cream lg:static lg:z-auto lg:w-[400px] lg:shrink-0 lg:border-l lg:border-line">
-      <header className="flex h-16 shrink-0 items-center gap-2 border-b border-line bg-cream/90 px-4 backdrop-blur">
-        <div className="min-w-0 flex-1">
+      <header className="flex h-16 shrink-0 items-center gap-2 border-b border-line bg-cream/90 px-2 backdrop-blur lg:px-4">
+        <button className="icon-btn lg:hidden" onClick={close} aria-label="Back to conversation">
+          <ArrowLeft size={20} />
+        </button>
+        <div className="min-w-0 flex-1 pl-1 lg:pl-0">
           <h2 className="text-[16px] font-bold tracking-tight">Thread</h2>
           <p className="truncate text-xs text-muted">{title}</p>
         </div>
-        <button className="icon-btn" onClick={close} aria-label="Close thread">
+        <button className="icon-btn hidden lg:grid" onClick={close} aria-label="Close thread">
           <X size={20} />
         </button>
       </header>

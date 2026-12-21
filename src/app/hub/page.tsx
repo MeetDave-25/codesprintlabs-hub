@@ -12,6 +12,7 @@ import { GiveKudosSheet, KudosCard } from "@/components/team/Kudos";
 import { Leaderboard, LevelCard } from "@/components/team/Progress";
 import { useGame, useKudos } from "@/components/team/useGame";
 import { PriorityBadge, Spinner, STATUS_META } from "@/components/ui";
+import { levelFor } from "@/lib/gamify";
 import { api } from "@/lib/api-client";
 import type { DailyReport, Task } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
@@ -103,8 +104,53 @@ function InternHome() {
           )}
         </section>
 
+        {/* Phones: the numbers as a compact 2×2 grid of tiles (desktop shows full cards below) */}
+        <div className="grid grid-cols-2 gap-3 md:hidden">
+          <Link href="/hub/reports" className="card-dark flex min-h-32 flex-col justify-between p-4 active:scale-[0.98]">
+            <p className="text-[11px] font-semibold tracking-wide text-cream/50 uppercase">Hours · 7 days</p>
+            <p className="text-3xl font-bold tracking-tight">{weekHours.toFixed(1)}</p>
+            <div className="flex h-7 items-end gap-1" aria-hidden>
+              {week.map((d) => {
+                const h = reports.find((r) => r.report_date === d)?.hours ?? 0;
+                return <span key={d} className={cn("flex-1 rounded-sm", d === today ? "bg-lime" : "bg-lime/60")} style={{ height: `${Math.max(12, (h / maxH) * 100)}%`, opacity: h ? 1 : 0.2 }} />;
+              })}
+            </div>
+          </Link>
+          <Link href="/hub/team" className="card flex min-h-32 flex-col justify-between p-4 active:scale-[0.98]">
+            <p className="flex items-center justify-between text-[11px] font-semibold tracking-wide text-muted uppercase">
+              Level
+              <span className={cn("inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] normal-case", days ? "bg-orange-500 text-white" : "bg-cream-2")}>
+                <Flame size={11} /> {days}
+              </span>
+            </p>
+            <p className="text-xl leading-tight font-bold tracking-tight">{mine ? `${levelFor(mine.xp).level} · ${levelFor(mine.xp).name}` : "—"}</p>
+            <div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-cream-2">
+                <div className="h-full rounded-full bg-ink" style={{ width: `${mine ? Math.max(4, levelFor(mine.xp).progress * 100) : 0}%` }} />
+              </div>
+              <p className="mt-1 text-[11px] text-muted">{mine ? `${mine.xp} XP · ${mine.badges.length} badge${mine.badges.length === 1 ? "" : "s"}` : ""}</p>
+            </div>
+          </Link>
+          <button onClick={sprint.openSheet} className={cn("flex min-h-32 flex-col justify-between rounded-3xl p-4 text-left active:scale-[0.98]", sprint.mine ? "bg-lime" : "card")}>
+            <p className={cn("flex items-center gap-1 text-[11px] font-semibold tracking-wide uppercase", sprint.mine ? "text-ink/60" : "text-muted")}>
+              <Timer size={12} /> {sprint.mine ? "Sprinting" : "Focus"}
+            </p>
+            <p className="text-2xl font-bold tracking-tight tabular-nums">
+              {sprint.mine ? clock(remaining(sprint.mine, sprint.now)) : minutesLabel(sprint.tracked.minutes)}
+            </p>
+            <p className={cn("text-[12px] font-semibold", sprint.mine ? "text-ink/70" : "text-ink")}>
+              {sprint.mine ? "Tap to open timer" : <span className="inline-flex items-center gap-1"><Zap size={12} /> Start a sprint</span>}
+            </p>
+          </button>
+          <Link href="/hub/tasks" className="card flex min-h-32 flex-col justify-between p-4 active:scale-[0.98]">
+            <p className="flex items-center gap-1 text-[11px] font-semibold tracking-wide text-muted uppercase"><KanbanSquare size={12} /> Open tasks</p>
+            <p className="text-3xl font-bold tracking-tight">{open.length}</p>
+            <p className="text-[12px] text-muted">{doneCount} done</p>
+          </Link>
+        </div>
+
         {/* Hours + streak */}
-        <section className="card-dark p-6">
+        <section className="card-dark hidden p-6 md:block">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-semibold tracking-wide text-cream/50 uppercase">Hours · last 7 days</p>
@@ -133,7 +179,7 @@ function InternHome() {
         </section>
 
         {/* Tasks summary */}
-        <section className="card p-6 md:col-span-2 xl:col-span-1">
+        <section className="card hidden p-6 md:col-span-2 md:block xl:col-span-1">
           <div className="flex items-start justify-between">
             <div>
               <p className="eyebrow">Open tasks</p>
@@ -156,10 +202,10 @@ function InternHome() {
       </div>
 
       <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
-        {mine ? <LevelCard player={mine} dark={false} /> : <div className="card min-h-40" />}
+        <div className="hidden md:block">{mine ? <LevelCard player={mine} dark={false} /> : <div className="card min-h-40" />}</div>
 
         {/* Focus sprint */}
-        <section className={cn("rounded-[28px] p-6", sprint.mine ? "bg-lime" : "card")}>
+        <section className={cn("hidden rounded-[28px] p-6 md:block", sprint.mine ? "bg-lime" : "card")}>
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className={cn("eyebrow", sprint.mine && "text-ink/60")}>{sprint.mine ? "Sprinting" : "Focus sprint"}</p>
@@ -185,7 +231,7 @@ function InternHome() {
         </section>
 
         {/* Team snapshot */}
-        <section className="card p-5 md:col-span-2 xl:col-span-1">
+        <section className="card min-w-0 p-5 md:col-span-2 xl:col-span-1">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold tracking-tight">This week&apos;s top shippers</h2>
             <Link href="/hub/team" className="text-sm font-semibold underline decoration-lime decoration-2 underline-offset-4">Team</Link>

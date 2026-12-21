@@ -1,8 +1,11 @@
 "use client";
 
+import { Copy, MessageSquareReply, Pencil, Trash2 } from "lucide-react";
 import { Fragment, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
+import { Sheet } from "@/components/ui";
 import { api } from "@/lib/api-client";
+import { REACTIONS } from "@/lib/gamify";
 import { decodeMentions, encodeMentions } from "@/lib/mentions";
 import type { Message } from "@/lib/types";
 import { dayLabel, localDate } from "@/lib/utils";
@@ -40,6 +43,7 @@ export function MessageStream({
   const { me, profiles, profileMap, isAdmin, online } = useHub();
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [actions, setActions] = useState<Message | null>(null); // phone long-press sheet
 
   const patch = (id: string, fn: (m: Message) => Message) =>
     setMessages((prev) => prev?.map((x) => (x.id === id ? fn(x) : x)) ?? prev);
@@ -105,6 +109,7 @@ export function MessageStream({
               online={m.user_id ? online.has(m.user_id) : undefined}
               onReact={(e) => react(m, e)}
               onOpenThread={onOpenThread && !m.parent_id ? () => { setSelected(null); onOpenThread(m); } : undefined}
+              onLongPress={() => setActions(m)}
               editor={
                 <div className="mt-1" onClick={(e) => e.stopPropagation()}>
                   <textarea className="input min-h-20" value={editing?.body ?? ""} autoFocus
@@ -123,6 +128,65 @@ export function MessageStream({
           </Fragment>
         );
       })}
+      {actions && (
+        <MessageActions
+          message={actions}
+          mine={actions.user_id === me.id}
+          canDelete={actions.user_id === me.id || isAdmin}
+          meId={me.id}
+          onClose={() => setActions(null)}
+          onReact={(e) => react(actions, e)}
+          onReply={onOpenThread && !actions.parent_id ? () => onOpenThread(actions) : undefined}
+          onCopy={() => navigator.clipboard?.writeText(decodeMentions(actions.body, profileMap)).catch(() => {})}
+          onEdit={() => setEditing({ id: actions.id, body: decodeMentions(actions.body, profileMap) })}
+          onDelete={() => remove(actions)}
+        />
+      )}
     </>
+  );
+}
+
+/** Phone actions for a message (long-press): react, reply, copy, edit, delete. */
+function MessageActions({
+  message: m, mine, canDelete, meId, onClose, onReact, onReply, onCopy, onEdit, onDelete,
+}: {
+  message: Message;
+  mine: boolean;
+  canDelete: boolean;
+  meId: string;
+  onClose: () => void;
+  onReact: (emoji: string) => void;
+  onReply?: () => void;
+  onCopy: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const run = (fn: () => void) => () => {
+    onClose();
+    fn();
+  };
+  const row = "flex min-h-14 w-full items-center gap-3 border-b border-line px-4 text-left text-[16px] font-medium last:border-0 active:bg-cream-2";
+  return (
+    <Sheet open onClose={onClose} title="Message">
+      <div className="grid grid-cols-5 gap-2">
+        {REACTIONS.map((e) => {
+          const on = m.reactions?.some((r) => r.emoji === e && r.users.includes(meId));
+          return (
+            <button key={e} onClick={run(() => onReact(e))} aria-label={`React ${e}`} aria-pressed={on}
+              className={on ? "grid aspect-square place-items-center rounded-2xl border border-ink bg-lime text-[26px]" : "grid aspect-square place-items-center rounded-2xl border border-line bg-paper text-[26px] active:scale-95"}>
+              {e}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-4 overflow-hidden rounded-3xl border border-line">
+        {onReply && (
+          <button className={row} onClick={run(onReply)}><MessageSquareReply size={20} /> Reply in thread</button>
+        )}
+        {m.body && <button className={row} onClick={run(onCopy)}><Copy size={20} /> Copy text</button>}
+        {mine && <button className={row} onClick={run(onEdit)}><Pencil size={20} /> Edit</button>}
+        {canDelete && <button className={`${row} text-red-600`} onClick={run(onDelete)}><Trash2 size={20} /> Delete</button>}
+      </div>
+    </Sheet>
   );
 }

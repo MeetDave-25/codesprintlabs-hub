@@ -114,7 +114,7 @@ export function Composer({
           ref={ref}
           rows={1}
           autoFocus={autoFocus}
-          enterKeyHint="send"
+          enterKeyHint="enter"
           className="max-h-40 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] outline-none placeholder:text-faint"
           placeholder={placeholder}
           value={value}
@@ -133,6 +133,7 @@ export function Composer({
                 return;
               }
               if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+                // picking a person (works on phones too)
                 e.preventDefault();
                 choose(matches[active]);
                 return;
@@ -143,14 +144,16 @@ export function Composer({
                 return;
               }
             }
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            // Keyboards on phones: Enter is a new line and the arrow button sends (like WhatsApp).
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !window.matchMedia("(pointer: coarse)").matches) {
               e.preventDefault();
               onSend();
             }
           }}
         />
         <button
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-lime transition hover:bg-ink-800 active:scale-95 disabled:bg-cream-2 disabled:text-faint"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-lime transition hover:bg-ink-800 active:scale-95 disabled:bg-cream-2 disabled:text-faint lg:h-10 lg:w-10"
+          onMouseDown={(e) => e.preventDefault() /* keep the keyboard open after sending */}
           onClick={onSend}
           disabled={disabled || !value.trim()}
           aria-label="Send message"

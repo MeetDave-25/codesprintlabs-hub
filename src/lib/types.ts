@@ -23,6 +23,8 @@ export interface Channel {
   is_dm: boolean;
   created_at: string;
   channel_members?: { user_id: string }[];
+  /** Latest top-level message (for the chat inbox). */
+  last?: { user_id: string | null; body: string; created_at: string } | null;
 }
 
 export interface Message {

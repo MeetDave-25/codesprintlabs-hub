@@ -155,7 +155,11 @@ export default function ConversationPage() {
             messages={messages}
             setMessages={setMessages}
             onRetry={retry}
-            onOpenThread={(m) => router.replace(`/hub/c/${id}?thread=${m.id}`, { scroll: false })}
+            onOpenThread={(m) => {
+              // A history entry, so the phone's Back button/gesture closes the thread.
+              sessionStorage.setItem("thread-pushed", m.id);
+              router.push(`/hub/c/${id}?thread=${m.id}`, { scroll: false });
+            }}
           />
         </div>
 

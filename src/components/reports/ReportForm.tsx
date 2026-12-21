@@ -59,6 +59,12 @@ export const formToPayload = (f: ReportFormState) => ({
 });
 
 type ListKey = "completed" | "in_progress" | "removed";
+type OptionalKey = "removed" | "blockers" | "notes";
+const OPTIONAL: { key: OptionalKey; label: string }[] = [
+  { key: "removed", label: "Dropped tasks" },
+  { key: "blockers", label: "Blockers" },
+  { key: "notes", label: "Notes" },
+];
 
 export function ReportForm({
   form,
@@ -91,6 +97,10 @@ export function ReportForm({
   }
 
   const chips = tasks.filter((t) => t.status !== "todo");
+
+  // Optional sections stay folded away until needed (or already filled in).
+  const [opened, setOpened] = useState<Set<OptionalKey>>(new Set());
+  const show = (k: OptionalKey) => !!form[k].trim() || opened.has(k);
 
   // Focus time tracked with sprints on this day.
   const { live } = useHub();
@@ -221,19 +231,37 @@ export function ReportForm({
         placeholder={"Built login page UI\nFixed navbar bug on mobile"} />
       <Field id="in_progress" icon={<CircleDashed size={17} className="text-cyan-600" />} label="In progress / next"
         hint="One task per line" value={form.in_progress} onChange={set("in_progress")} placeholder="Connecting signup form to API" />
-      <Field id="removed" icon={<CircleSlash size={17} className="text-red-500" />} label="Tasks removed / dropped"
-        hint="Anything cancelled or taken off your list" value={form.removed} onChange={set("removed")}
-        placeholder="Dark mode (moved to next sprint)" />
-      <Field id="blockers" icon={<OctagonAlert size={17} className="text-orange-500" />} label="Blockers"
-        hint="Anything stopping you? Your mentor will see this" value={form.blockers} onChange={set("blockers")} rows={2} />
-      <Field id="notes" icon={<StickyNote size={17} className="text-muted" />} label="Notes / what I learned"
-        value={form.notes} onChange={set("notes")} rows={2} />
+      {show("removed") && (
+        <Field id="removed" icon={<CircleSlash size={17} className="text-red-500" />} label="Tasks removed / dropped"
+          hint="Anything cancelled or taken off your list" value={form.removed} onChange={set("removed")}
+          placeholder="Dark mode (moved to next sprint)" autoFocus={opened.has("removed")} />
+      )}
+      {show("blockers") && (
+        <Field id="blockers" icon={<OctagonAlert size={17} className="text-orange-500" />} label="Blockers"
+          hint="Anything stopping you? Your mentor will see this" value={form.blockers} onChange={set("blockers")} rows={2}
+          autoFocus={opened.has("blockers")} />
+      )}
+      {show("notes") && (
+        <Field id="notes" icon={<StickyNote size={17} className="text-muted" />} label="Notes / what I learned"
+          value={form.notes} onChange={set("notes")} rows={2} autoFocus={opened.has("notes")} />
+      )}
+      {OPTIONAL.some((o) => !show(o.key)) && (
+        <div className="flex flex-wrap gap-2">
+          {OPTIONAL.filter((o) => !show(o.key)).map((o) => (
+            <button type="button" key={o.key} onClick={() => setOpened((s) => new Set(s).add(o.key))}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-4 text-sm font-medium text-muted transition hover:border-ink hover:text-ink">
+              <Plus size={15} /> {o.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {message && <Alert tone={message.ok ? "ok" : "error"}>{message.text}</Alert>}
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      {/* On phones the save button stays in reach above the tab bar while you scroll. */}
+      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 -mx-5 flex gap-2 border-t border-line bg-paper/95 px-5 py-3 backdrop-blur sm:static sm:mx-0 sm:justify-end sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none lg:bottom-0">
         <button type="button" className="btn-outline" onClick={onReset}>Reset</button>
-        <button className="btn-primary sm:min-w-44" disabled={saving}>
+        <button className="btn-primary flex-1 sm:min-w-44 sm:flex-none" disabled={saving}>
           {saving ? "Saving…" : isUpdate ? "Update report" : "Submit report"}
         </button>
       </div>
@@ -242,7 +270,7 @@ export function ReportForm({
 }
 
 function Field({ id, icon, label, hint, rows = 3, ...props }: {
-  id: string; icon: React.ReactNode; label: string; hint?: string; rows?: number; value: string; placeholder?: string;
+  id: string; icon: React.ReactNode; label: string; hint?: string; rows?: number; value: string; placeholder?: string; autoFocus?: boolean;
   onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
 }) {
   return (

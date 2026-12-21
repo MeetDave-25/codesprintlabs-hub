@@ -145,11 +145,11 @@ export default function DashboardPage() {
 
   const status = (r: InternRow) =>
     r.notJoined ? (
-      <span className="pill border border-line-strong whitespace-nowrap text-muted">Not joined</span>
+      <span className="pill shrink-0 border border-line-strong whitespace-nowrap text-muted">Not joined</span>
     ) : r.today ? (
-      <span className="pill bg-lime text-ink">Submitted</span>
+      <span className="pill shrink-0 bg-lime text-ink">Submitted</span>
     ) : (
-      <span className="pill bg-amber-100 text-amber-900">Missing</span>
+      <span className="pill shrink-0 bg-amber-100 text-amber-900">Missing</span>
     );
   const invite = (r: InternRow) =>
     r.notJoined && (
@@ -188,7 +188,7 @@ export default function DashboardPage() {
           </div>
           <Stat label="Interns" value={internCount} sub={notJoined.length ? `${notJoined.length} not joined the hub yet` : `${interns.length} in the hub`} alert={notJoined.length > 0} />
           <Stat label="Hours logged" value={totalHours.toFixed(1)} sub={`${reports.length} reports`} />
-          <Stat label="With blockers" value={blockerCount} alert={blockerCount > 0} />
+          <div className="col-span-2 lg:col-span-1"><Stat label="With blockers" value={blockerCount} alert={blockerCount > 0} /></div>
         </div>
 
         <PulseHeatmap reports={pulse} interns={interns} today={today} />
@@ -203,7 +203,7 @@ export default function DashboardPage() {
               <div className="grid gap-2 sm:grid-cols-2 lg:hidden">
                 {allRows.map((r) => (
                   <div key={r.profile.id} role={r.notJoined ? undefined : "button"} onClick={() => openIntern(r)}
-                    className={cn("card flex items-center gap-3 p-4 text-left transition", r.notJoined ? "opacity-80" : "cursor-pointer hover:border-ink")}>
+                    className={cn("card flex min-w-0 items-center gap-3 p-4 text-left transition", r.notJoined ? "opacity-80" : "cursor-pointer hover:border-ink")}>
                     <Avatar profile={r.profile} size={42} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 font-semibold">

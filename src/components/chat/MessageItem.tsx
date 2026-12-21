@@ -1,7 +1,7 @@
 "use client";
 
 import { MessageSquareReply, Pencil, SmilePlus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Avatar, RoleBadge } from "@/components/ui";
 import { REACTIONS } from "@/lib/gamify";
 import type { Message, Profile } from "@/lib/types";
@@ -34,6 +34,7 @@ export function MessageItem({
   online,
   onReact,
   onOpenThread,
+  onLongPress,
 }: {
   message: Message;
   author: Profile | null | undefined; // null = report bot
@@ -53,7 +54,12 @@ export function MessageItem({
   onReact: (emoji: string) => void;
   /** Top-level messages only: open (or start) this message's thread. */
   onOpenThread?: () => void;
+  /** Phones: long-press opens the actions sheet. */
+  onLongPress: () => void;
 }) {
+  const press = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; fired?: boolean }>({ x: 0, y: 0 });
+  const coarse = () => window.matchMedia("(pointer: coarse)").matches;
+  const cancelPress = () => clearTimeout(press.current.timer);
   const [picking, setPicking] = useState(false);
   const bot = m.user_id === null;
   const local = m.pending || m.failed; // not saved on the server yet
@@ -63,12 +69,46 @@ export function MessageItem({
 
   return (
     <div
-      onClick={hasActions ? onSelect : undefined}
+      onClick={(e) => {
+        if (!hasActions || coarse() || (e.target as HTMLElement).closest("a,button,textarea")) return;
+        onSelect();
+      }}
+      onPointerDown={(e) => {
+        if (!hasActions || e.pointerType === "mouse" || (e.target as HTMLElement).closest("a,button,textarea")) return;
+        press.current = {
+          x: e.clientX,
+          y: e.clientY,
+          timer: setTimeout(() => {
+            press.current.fired = true;
+            navigator.vibrate?.(10);
+            onLongPress();
+          }, 450),
+        };
+      }}
+      onPointerMove={(e) => {
+        if (Math.abs(e.clientX - press.current.x) + Math.abs(e.clientY - press.current.y) > 10) cancelPress();
+      }}
+      onPointerUp={cancelPress}
+      onTouchEnd={(e) => {
+        // Lifting the finger after a long-press must not "tap" the sheet that just opened.
+        if (press.current.fired) {
+          e.preventDefault();
+          press.current.fired = false;
+        }
+      }}
+      onPointerCancel={cancelPress}
+      onContextMenu={(e) => {
+        if (hasActions && coarse()) {
+          e.preventDefault();
+          cancelPress();
+          onLongPress();
+        }
+      }}
       onMouseLeave={() => setPicking(false)}
       className={cn(
-        "group relative -mx-2 flex gap-3 rounded-2xl px-2 transition-colors",
+        "group relative -mx-2 flex gap-3 rounded-2xl px-2 transition-colors pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
         grouped ? "py-0.5" : "mt-3 py-1.5",
-        selected ? "bg-cream-2" : "hover:bg-paper/80",
+        selected ? "bg-cream-2" : "pointer-fine:hover:bg-paper/80 active:bg-cream-2/60",
         bot && !grouped && "my-3 border border-line bg-paper py-3",
         m.pending && "opacity-60",
       )}
@@ -119,7 +159,7 @@ export function MessageItem({
                   aria-pressed={mine}
                   onClick={() => onReact(r.emoji)}
                   className={cn(
-                    "inline-flex h-7 items-center gap-1 rounded-full border px-2 text-[13px] font-semibold transition active:scale-95",
+                    "inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[13px] font-semibold transition active:scale-95 lg:h-7 lg:px-2",
                     mine ? "border-ink bg-lime" : "border-line bg-paper hover:border-line-strong",
                   )}
                 >
@@ -153,7 +193,7 @@ export function MessageItem({
         <div
           className={cn(
             "absolute -top-4 right-2 z-10 items-center gap-0.5 rounded-full border border-line bg-paper p-0.5 shadow-sm",
-            selected || picking ? "flex" : "hidden group-hover:flex",
+            selected || picking ? "pointer-fine:flex hidden" : "hidden pointer-fine:group-hover:flex",
           )}
           onClick={(e) => e.stopPropagation()}
         >

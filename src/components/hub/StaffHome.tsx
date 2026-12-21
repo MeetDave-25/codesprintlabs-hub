@@ -132,7 +132,7 @@ export function StaffHome() {
       </div>
 
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-[1.2fr_1fr]">
-        <section className="card p-5">
+        <section className="card min-w-0 p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold tracking-tight">This week&apos;s top shippers</h2>
             <Link href="/hub/team" className="text-sm font-semibold underline decoration-lime decoration-2 underline-offset-4">Team</Link>
@@ -140,7 +140,7 @@ export function StaffHome() {
           <div className="-mx-3 mt-2">{game ? <Leaderboard players={game.players} mode="week" limit={5} /> : <Spinner className="min-h-24" />}</div>
         </section>
 
-        <section className="card p-5">
+        <section className="card min-w-0 p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold tracking-tight">Latest kudos</h2>
             <button className="btn-outline btn-sm" onClick={() => setGiving(true)}><Heart size={14} /> Give kudos</button>
