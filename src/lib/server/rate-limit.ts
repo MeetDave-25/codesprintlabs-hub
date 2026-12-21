@@ -38,3 +38,36 @@ export async function recordLoginFailure(email: string, ip: string) {
 export async function clearLoginFailures(email: string) {
   await db()`delete from login_failures where email = ${email}`;
 }
+
+/**
+ * Anti-spam: at most `max` rows by this user in `table` over the last `seconds`.
+ * `table` / `userCol` are fixed names from our code, never user input.
+ */
+export async function assertNotFlooding(
+  table: "messages" | "tasks" | "report_comments",
+  userCol: "user_id" | "created_by",
+  userId: string,
+  max: number,
+  seconds: number,
+) {
+  const [row] = await db().query(
+    `select count(*)::int as n from (
+       select 1 from ${table} where ${userCol} = $1 and created_at > now() - make_interval(secs => $2) limit $3
+     ) x`,
+    [userId, seconds, max],
+  );
+  if (row.n >= max) throw new HttpError(429, "You're going a bit fast. Wait a moment and try again.");
+}
+
+/**
+ * Anti-spam for actions that leave no row behind: log this one, refuse past `max` in `seconds`.
+ */
+export async function assertActionRate(kind: "reaction", userId: string, max: number, seconds: number) {
+  const [row] = await db().query(
+    `with logged as (insert into rate_events (user_id, kind) values ($1, $2))
+     select count(*)::int as n from rate_events where user_id = $1 and kind = $2 and at > now() - make_interval(secs => $3)`,
+    [userId, kind, seconds],
+  );
+  if (Math.random() < 0.02) await db()`delete from rate_events where at < now() - interval '1 hour'`;
+  if (row.n >= max) throw new HttpError(429, "You're going a bit fast. Wait a moment and try again.");
+}

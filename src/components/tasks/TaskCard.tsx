@@ -1,9 +1,17 @@
 "use client";
 
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, Check, MoreHorizontal, Play, RotateCcw } from "lucide-react";
 import { Avatar, PriorityBadge } from "@/components/ui";
-import type { Profile, Task } from "@/lib/types";
+import type { Profile, Task, TaskStatus } from "@/lib/types";
 import { cn, formatDate, localDate } from "@/lib/utils";
+
+/** The one-tap "next step" for a card on phones. */
+export const NEXT_STEP: Record<TaskStatus, { to: TaskStatus; label: string; icon: typeof Play }> = {
+  todo: { to: "in_progress", label: "Start", icon: Play },
+  in_progress: { to: "done", label: "Mark done", icon: Check },
+  done: { to: "todo", label: "Reopen", icon: RotateCcw },
+  removed: { to: "todo", label: "Restore", icon: RotateCcw },
+};
 
 export function TaskCard({
   task: t,
@@ -12,6 +20,8 @@ export function TaskCard({
   onOpen,
   onDragStart,
   onDragEnd,
+  onMove,
+  onMore,
 }: {
   task: Task;
   assignee?: Profile;
@@ -19,38 +29,64 @@ export function TaskCard({
   onOpen: () => void;
   onDragStart?: () => void;
   onDragEnd?: () => void;
+  /** Phone layout: show a quick-action row under the card. */
+  onMove?: (status: TaskStatus) => void;
+  onMore?: () => void;
 }) {
   const overdue = t.due_date && t.due_date < localDate() && t.status !== "done" && t.status !== "removed";
+  const next = NEXT_STEP[t.status];
+  const NextIcon = next.icon;
   return (
-    <button
-      type="button"
+    <div
       draggable={!!onDragStart}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
-      onClick={onOpen}
       className={cn(
-        "block w-full rounded-2xl border border-line bg-paper p-4 text-left transition hover:border-ink md:cursor-grab md:active:cursor-grabbing",
+        "overflow-hidden rounded-2xl border border-line bg-paper transition hover:border-ink md:cursor-grab md:active:cursor-grabbing",
         dragging && "rotate-1 opacity-50",
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <p className={cn("text-[15px] leading-snug font-medium", t.status === "removed" && "text-muted line-through")}>{t.title}</p>
-        <PriorityBadge priority={t.priority} />
-      </div>
-      {t.description && <p className="mt-1.5 line-clamp-2 text-sm text-muted">{t.description}</p>}
-      {(t.due_date || assignee) && (
-        <div className="mt-3 flex items-center justify-between text-xs">
-          <span className={cn("inline-flex items-center gap-1", overdue ? "font-semibold text-red-600" : "text-muted")}>
-            {t.due_date && (<><CalendarDays size={13} /> {formatDate(t.due_date)}</>)}
-          </span>
-          {assignee && (
-            <span className="inline-flex items-center gap-1.5 text-muted">
-              <span className="hidden max-w-24 truncate sm:inline">{assignee.full_name.split(" ")[0]}</span>
-              <Avatar profile={assignee} size={22} />
+      <button type="button" onClick={onOpen} className="block w-full p-4 text-left">
+        <div className="flex items-start justify-between gap-3">
+          <p className={cn("min-w-0 text-[15px] leading-snug font-medium break-words", t.status === "removed" && "text-muted line-through")}>{t.title}</p>
+          <span className="shrink-0"><PriorityBadge priority={t.priority} /></span>
+        </div>
+        {t.description && <p className="mt-1.5 line-clamp-2 text-sm break-words text-muted">{t.description}</p>}
+        {(t.due_date || assignee) && (
+          <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+            <span className={cn("inline-flex items-center gap-1", overdue ? "font-semibold text-red-600" : "text-muted")}>
+              {t.due_date && (<><CalendarDays size={13} /> {overdue ? "Overdue · " : ""}{formatDate(t.due_date)}</>)}
             </span>
+            {assignee && (
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-muted">
+                <span className="max-w-28 truncate">{assignee.full_name.split(" ")[0]}</span>
+                <Avatar profile={assignee} size={22} />
+              </span>
+            )}
+          </div>
+        )}
+      </button>
+      {onMove && (
+        <div className="flex border-t border-line">
+          <button
+            type="button"
+            onClick={() => onMove(next.to)}
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 text-sm font-semibold transition active:bg-cream-2"
+          >
+            <NextIcon size={15} /> {next.label}
+          </button>
+          {onMore && (
+            <button
+              type="button"
+              onClick={onMore}
+              aria-label="Move to…"
+              className="grid min-h-11 w-14 place-items-center border-l border-line text-muted transition active:bg-cream-2"
+            >
+              <MoreHorizontal size={18} />
+            </button>
           )}
         </div>
       )}
-    </button>
+    </div>
   );
 }

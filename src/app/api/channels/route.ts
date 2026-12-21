@@ -1,23 +1,8 @@
 import { body, handle, HttpError, requireApproved, requireStaff, str } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
+import { listChannels } from "@/lib/server/lists";
 
-/** Public channels + the DMs I'm part of (with their members and latest message, for the inbox). */
-export const GET = handle(async () => {
-  const me = await requireApproved();
-  const rows = await db().query(
-    `select c.id, c.name, c.description, c.is_dm, c.created_at,
-            coalesce((select json_agg(json_build_object('user_id', m.user_id))
-                      from channel_members m where m.channel_id = c.id), '[]') as channel_members,
-            (select json_build_object('user_id', x.user_id, 'body', left(x.body, 200), 'created_at', x.created_at)
-             from messages x where x.channel_id = c.id and x.parent_id is null and x.deleted_at is null
-             order by x.created_at desc limit 1) as last
-     from channels c
-     where not c.is_dm or exists (select 1 from channel_members m where m.channel_id = c.id and m.user_id = $1)
-     order by c.is_dm, c.name`,
-    [me.id],
-  );
-  return { channels: rows };
-});
+export const GET = handle(async () => ({ channels: await listChannels(await requireApproved()) }));
 
 export const POST = handle(async (req: Request) => {
   const me = await requireStaff();

@@ -1,4 +1,4 @@
-import { handle, requireApproved } from "@/lib/server/auth";
+import { handle, isStaff, requireApproved } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
 import { HUB_TZ } from "@/lib/server/sprints";
 import { BADGES, type PlayerStats } from "@/lib/gamify";
@@ -9,14 +9,19 @@ import { BADGES, type PlayerStats } from "@/lib/gamify";
  * Weeks start on Monday in the team's time zone.
  */
 export const GET = handle(async () => {
-  await requireApproved();
+  const me = await requireApproved();
+  const staff = isStaff(me);
   const rows = await db().query(
     `with t as (select (now() at time zone $1)::date as today),
      w as (select date_trunc('week', today)::date as ws, today from t),
      ev as (
        select user_id, 10 + 2 * least(coalesce(cardinality(completed), 0), 10) as xp, report_date as d from daily_reports
        union all
-       select assignee_id, 15, (updated_at at time zone $1)::date from tasks where status = 'done' and assignee_id is not null
+       select assignee_id, 15, d from (
+         select assignee_id, (updated_at at time zone $1)::date as d,
+                row_number() over (partition by assignee_id, (updated_at at time zone $1)::date order by updated_at) as n
+         from tasks where status = 'done' and assignee_id is not null) done
+       where n <= 5 -- XP for at most 5 finished tasks a day, so nobody farms it with tiny tasks
        union all
        select user_id, minutes / 5, (started_at at time zone $1)::date from sprints where ended_at is not null
        union all
@@ -74,6 +79,8 @@ export const GET = handle(async () => {
       badges: [] as string[],
     };
     stats.badges = BADGES.filter((b) => b.earned(stats)).map((b) => b.id);
+    // Reported hours are between an intern and their mentors (badges above already used them).
+    if (!staff && stats.user_id !== me.id) stats.hours = 0;
     return stats;
   });
 

@@ -13,7 +13,7 @@ import { Leaderboard, LevelCard } from "@/components/team/Progress";
 import { useGame, useKudos } from "@/components/team/useGame";
 import { PriorityBadge, Spinner, STATUS_META } from "@/components/ui";
 import { levelFor } from "@/lib/gamify";
-import { api } from "@/lib/api-client";
+import { api, cached } from "@/lib/api-client";
 import type { DailyReport, Task } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
 
@@ -36,18 +36,21 @@ export default function HomePage() {
 
 function InternHome() {
   const { me, channels, live } = useHub();
-  const [reports, setReports] = useState<DailyReport[] | null>(null);
-  const [tasks, setTasks] = useState<Task[] | null>(null);
+  const today = localDate();
+  const reportsUrl = `/api/reports?user=${me.id}&from=${addDays(today, -60)}`;
+  const [reports, setReports] = useState<DailyReport[] | null>(() => cached<{ reports: DailyReport[] }>(reportsUrl)?.reports ?? null);
+  const [tasks, setTasks] = useState<Task[] | null>(
+    () => cached<{ tasks: Task[] }>("/api/tasks")?.tasks.filter((t) => t.assignee_id === me.id) ?? null,
+  );
   const [giving, setGiving] = useState(false);
   const game = useGame();
   const kudos = useKudos();
   const sprint = useSprint();
-  const today = localDate();
 
   useEffect(() => {
-    api<{ reports: DailyReport[] }>(`/api/reports?user=${me.id}&from=${addDays(today, -60)}`).then((r) => setReports(r.reports));
+    api<{ reports: DailyReport[] }>(reportsUrl).then((r) => setReports(r.reports));
     api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
-  }, [me.id, today, live.reports, live.tasks]);
+  }, [me.id, reportsUrl, live.reports, live.tasks]);
 
   if (!reports || !tasks) return <Spinner />;
 

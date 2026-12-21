@@ -30,6 +30,12 @@ async function currentSubscription() {
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
+/** This device's push endpoint, if it has one (sent on sign-out so pushes stop). */
+export async function currentEndpoint(): Promise<string | null> {
+  if (!supported()) return null;
+  return (await currentSubscription().catch(() => null))?.endpoint ?? null;
+}
+
 export async function getPushState(): Promise<PushState> {
   if (!supported()) return isIos() && !isStandalone() ? "ios-install" : "unsupported";
   if (Notification.permission === "denied") return "denied";

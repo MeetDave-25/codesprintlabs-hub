@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "@/lib/api-client";
+import { api, prefetch } from "@/lib/api-client";
 import { type NotifyPrefs, withDefaults } from "@/lib/notify";
 import { registerServiceWorker, syncPush } from "@/lib/push-client";
 import type { Channel, Message, Profile } from "@/lib/types";
@@ -44,6 +44,14 @@ interface HubState {
   dmPartner: (c: Channel) => Profile | undefined;
 }
 
+/** What /api/boot returns for an approved account. */
+export interface Boot {
+  user: Profile;
+  users?: Profile[];
+  channels?: Channel[];
+  notifications?: { prefs: NotifyPrefs; vapidKey: string | null; devices: number };
+}
+
 const HubContext = createContext<HubState | null>(null);
 
 export function useHub(): HubState {
@@ -52,19 +60,36 @@ export function useHub(): HubState {
   return ctx;
 }
 
-export function HubProvider({ me: initialMe, children }: { me: Profile; children: React.ReactNode }) {
+export function HubProvider({ boot, children }: { boot: Boot; children: React.ReactNode }) {
+  const initialMe = boot.user;
   const [me, setMe] = useState(initialMe);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [channels, setChannels] = useState<Channel[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>(boot.users ?? []);
+  const [channels, setChannels] = useState<Channel[]>(boot.channels ?? []);
   const [unread, setUnread] = useState<Set<string>>(new Set());
   const [live, setLive] = useState<LiveVersions>({ tasks: 0, reports: 0, channels: 0, users: 0, sprints: 0, kudos: 0 });
   const [online, setOnline] = useState<Set<string>>(() => new Set([initialMe.id]));
-  const [prefs, setPrefs] = useState<NotifyPrefs>(() => withDefaults({}));
-  const [vapidKey, setVapidKey] = useState<string | null>(null);
+  const [prefs, setPrefs] = useState<NotifyPrefs>(() => boot.notifications?.prefs ?? withDefaults({}));
+  const [vapidKey, setVapidKey] = useState<string | null>(boot.notifications?.vapidKey ?? null);
   const activeRef = useRef<string | null>(null);
   const threadRef = useRef<string | null>(null);
   const listeners = useRef(new Set<Listener>());
-  const channelIds = useRef(new Set<string>());
+  const channelIds = useRef(new Set<string>((boot.channels ?? []).map((c) => c.id)));
+
+  // A fresher /api/boot arrived (the first paint may have come from the cache): adopt it.
+  const [seenBoot, setSeenBoot] = useState(boot);
+  if (boot !== seenBoot) {
+    setSeenBoot(boot);
+    setMe(boot.user);
+    if (boot.users) setProfiles(boot.users);
+    if (boot.channels) setChannels(boot.channels);
+    if (boot.notifications) {
+      setPrefs(boot.notifications.prefs);
+      setVapidKey(boot.notifications.vapidKey);
+    }
+  }
+  useEffect(() => {
+    channelIds.current = new Set(channels.map((c) => c.id));
+  }, [channels]);
   const seen = useRef(new Map<string, string>()); // message id → updated_at already dispatched
 
   const refreshProfiles = useCallback(async () => {
@@ -78,17 +103,13 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
     channelIds.current = new Set(channels.map((c) => c.id));
   }, []);
 
-  // Notification settings + keep this device's push subscription linked to me.
+  // Keep this device's push subscription linked to me (settings came with /api/boot).
   useEffect(() => {
     registerServiceWorker();
-    api<{ prefs: NotifyPrefs; vapidKey: string | null }>("/api/notifications")
-      .then((r) => {
-        setPrefs(r.prefs);
-        setVapidKey(r.vapidKey);
-        syncPush(r.vapidKey);
-      })
-      .catch(() => {});
   }, []);
+  useEffect(() => {
+    if (vapidKey) syncPush(vapidKey);
+  }, [vapidKey]);
 
   const updatePrefs = useCallback(async (changes: Partial<NotifyPrefs>) => {
     setPrefs((p) => ({ ...p, ...changes })); // instant toggle, server confirms
@@ -102,14 +123,10 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
     threadRef.current = id;
   }, []);
 
+  // Warm the cache for the screens people open most, once the hub is idle.
   useEffect(() => {
-    api<{ users: Profile[] }>("/api/users").then(({ users }) => setProfiles(users)).catch(() => {});
-    api<{ channels: Channel[] }>("/api/channels")
-      .then(({ channels }) => {
-        setChannels(channels);
-        channelIds.current = new Set(channels.map((c) => c.id));
-      })
-      .catch(() => {});
+    const t = setTimeout(() => prefetch(["/api/tasks", "/api/gamification", "/api/kudos"]), 2500);
+    return () => clearTimeout(t);
   }, []);
 
   // Real-time: one Server-Sent Events stream per tab (/api/live) pushes every
@@ -119,6 +136,7 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
     let since: string | null = new Date(Date.now() - 15_000).toISOString();
     let es: EventSource | null = null;
     let connected = false;
+    let everConnected = false;
     let stopped = false;
     let failures = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -170,10 +188,12 @@ export function HubProvider({ me: initialMe, children }: { me: Profile; children
         else if (ev.t === "ready" || ev.t === "tick") {
           // (Re)connected: refresh people and channels too, in case the first load failed
           // or something changed while this tab was offline.
-          if (ev.t === "ready" && !connected) {
+          // (The very first connect skips this: /api/boot has just loaded them.)
+          if (ev.t === "ready" && !connected && everConnected) {
             refreshChannels().catch(() => {});
             refreshProfiles().catch(() => {});
           }
+          everConnected = true;
           connected = true;
           failures = 0;
           if (ev.now) since = ev.now;

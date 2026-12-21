@@ -10,7 +10,7 @@ import { ThreadPane } from "@/components/chat/ThreadPane";
 import { mergeLive, useSend } from "@/components/chat/useSend";
 import { useHub } from "@/components/hub/HubContext";
 import { Avatar, Spinner } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, cached } from "@/lib/api-client";
 import { encodeMentions } from "@/lib/mentions";
 import type { Message } from "@/lib/types";
 
@@ -20,8 +20,17 @@ export default function ConversationPage() {
   const { channels, setActiveChannel, onMessage, me, profiles, channelLabel, dmPartner, isStaff, online } = useHub();
   const channel = channels.find((c) => c.id === id);
 
-  const [messages, setMessages] = useState<Message[] | null>(null);
-  const [hasMore, setHasMore] = useState(false);
+  // Paint the conversation from the last copy at once; the fresh one replaces it when it lands.
+  const lastCopy = (cid: string) => cached<{ messages: Message[]; hasMore: boolean }>(`/api/channels/${cid}/messages`);
+  const [messages, setMessages] = useState<Message[] | null>(() => lastCopy(id)?.messages ?? null);
+  const [hasMore, setHasMore] = useState(() => lastCopy(id)?.hasMore ?? false);
+  const [shownId, setShownId] = useState(id);
+  if (shownId !== id) {
+    // Switched to another conversation without leaving the page.
+    setShownId(id);
+    setMessages(lastCopy(id)?.messages ?? null);
+    setHasMore(lastCopy(id)?.hasMore ?? false);
+  }
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
@@ -47,7 +56,6 @@ export default function ConversationPage() {
       .catch((err) => !cancelled && setError((err as Error).message));
     return () => {
       cancelled = true;
-      setMessages(null);
     };
   }, [id]);
 

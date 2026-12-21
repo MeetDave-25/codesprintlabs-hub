@@ -5,10 +5,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/brand/Logo";
 import { Avatar, Spinner } from "@/components/ui";
-import { api } from "@/lib/api-client";
-import type { Profile } from "@/lib/types";
+import { api, cached, claimApiCache } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { HubProvider, useHub } from "./HubContext";
+import { type Boot, HubProvider, useHub } from "./HubContext";
 import { useOnline } from "@/lib/install";
 import { InstallSheet } from "./InstallApp";
 import { MobileNav } from "./MobileNav";
@@ -21,17 +20,33 @@ import { SprintPill, SprintProvider } from "@/components/sprint/Sprint";
 
 export type SheetName = "channel" | "dm" | "profile" | "menu" | "notifications" | "install";
 
-/** Loads the signed-in user, gates on approval, then renders the workspace. */
+/**
+ * Loads the signed-in user (and the lists the hub needs) in one request, gates on
+ * approval, then renders the workspace. On return visits it paints at once from the
+ * last copy and swaps in the fresh one when it arrives.
+ */
 export function HubShell({ children }: { children: React.ReactNode }) {
-  const [me, setMe] = useState<Profile | null>(null);
+  const [boot, setBoot] = useState<Boot | null>(null);
 
   useEffect(() => {
-    api<{ user: Profile }>("/api/me")
-      .then(({ user }) => setMe(user))
-      .catch(() => (window.location.href = "/login"));
+    let fresh = false;
+    // The cache lives in localStorage, so read it after mount (the server has none).
+    Promise.resolve().then(() => {
+      const last = cached<Boot>("/api/boot");
+      if (!fresh && last?.user) setBoot(last);
+    });
+    api<Boot>("/api/boot")
+      .then((b) => {
+        fresh = true;
+        claimApiCache(b.user.id);
+        setBoot(b);
+      })
+      .catch(() => {
+        if (!cached<Boot>("/api/boot")) window.location.href = "/login";
+      });
   }, []);
 
-  if (!me) {
+  if (!boot) {
     return (
       <div className="flex h-dvh flex-col items-center justify-center gap-4">
         <LogoMark className="h-11 w-11 animate-pulse rounded-xl" />
@@ -39,10 +54,10 @@ export function HubShell({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  if (me.status !== "approved") return <PendingScreen me={me} />;
+  if (boot.user.status !== "approved") return <PendingScreen me={boot.user} />;
 
   return (
-    <HubProvider me={me}>
+    <HubProvider boot={boot}>
       <SprintProvider>
         <Workspace>{children}</Workspace>
       </SprintProvider>

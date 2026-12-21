@@ -33,7 +33,12 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/tasks/[
   if (b.due_date !== undefined) add("due_date", isDate(b.due_date) ? b.due_date : null);
   if (b.assignee_id !== undefined) {
     if (!staff) throw new HttpError(403, "Only mentors and admins can reassign tasks");
-    add("assignee_id", b.assignee_id ? uuid(b.assignee_id, "assignee") : null);
+    const assignee = b.assignee_id ? uuid(b.assignee_id, "assignee") : null;
+    if (assignee) {
+      const [u] = await db()`select 1 from users where id = ${assignee} and status = 'approved'`;
+      if (!u) throw new HttpError(400, "Assignee not found");
+    }
+    add("assignee_id", assignee);
   }
   if (!set.length) throw new HttpError(400, "Nothing to update");
 

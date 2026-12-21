@@ -8,7 +8,7 @@ import { usePeople } from "@/components/hub/usePeople";
 import { PulseHeatmap } from "@/components/reports/Pulse";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { Avatar, EmptyState, PageHeader, Segmented, Spinner } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, cached } from "@/lib/api-client";
 import { inviteMailto, isLive, type Person } from "@/lib/people";
 import type { DailyReport, Profile } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
@@ -46,12 +46,16 @@ export default function DashboardPage() {
   const { people } = usePeople();
   const router = useRouter();
   const [days, setDays] = useState(7);
-  const [reports, setReports] = useState<DailyReport[] | null>(null);
-  const [pulse, setPulse] = useState<DailyReport[]>([]);
-  const [tracked, setTracked] = useState<Map<string, number>>(new Map());
   const today = localDate();
   const from = addDays(today, -(days - 1));
   const pulseFrom = addDays(today, -13);
+  const [reports, setReports] = useState<DailyReport[] | null>(
+    () => cached<{ reports: DailyReport[] }>(`/api/reports?from=${from}&to=${today}`)?.reports ?? null,
+  );
+  const [pulse, setPulse] = useState<DailyReport[]>(
+    () => cached<{ reports: DailyReport[] }>(`/api/reports?from=${pulseFrom}&to=${today}`)?.reports ?? [],
+  );
+  const [tracked, setTracked] = useState<Map<string, number>>(new Map());
 
   // Moods for the pulse heatmap (always the last 2 weeks, whatever range is picked).
   useEffect(() => {

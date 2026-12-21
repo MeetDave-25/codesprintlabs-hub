@@ -6,19 +6,22 @@ import { useHub } from "@/components/hub/HubContext";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { emptyReport, formToPayload, ReportForm, reportToForm, type ReportFormState } from "@/components/reports/ReportForm";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, cached } from "@/lib/api-client";
 import type { DailyReport, Task } from "@/lib/types";
 import { addDays, formatDate, localDate } from "@/lib/utils";
 
 export default function ReportsPage() {
   const { me, isAdmin, live } = useHub();
-  const [reports, setReports] = useState<DailyReport[] | null>(null);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [form, setForm] = useState<ReportFormState>(() => emptyReport(localDate()));
+  const historyUrl = `/api/reports?user=${me.id}&from=${addDays(localDate(), -90)}`;
+  const [reports, setReports] = useState<DailyReport[] | null>(() => cached<{ reports: DailyReport[] }>(historyUrl)?.reports ?? null);
+  const [tasks, setTasks] = useState<Task[]>(
+    () => cached<{ tasks: Task[] }>("/api/tasks")?.tasks.filter((t) => t.assignee_id === me.id) ?? [],
+  );
+  // Today's saved report fills the form, from the cache at once if we have it.
+  const [cachedToday] = useState(() => reports?.find((r) => r.report_date === localDate()));
+  const [form, setForm] = useState<ReportFormState>(() => (cachedToday ? reportToForm(cachedToday) : emptyReport(localDate())));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const historyUrl = `/api/reports?user=${me.id}&from=${addDays(localDate(), -90)}`;
   const load = useCallback(async () => {
     const res = await api<{ reports: DailyReport[] }>(historyUrl);
     setReports(res.reports);
@@ -28,10 +31,11 @@ export default function ReportsPage() {
     api<{ reports: DailyReport[] }>(historyUrl).then(({ reports: list }) => {
       setReports(list);
       const today = list.find((r) => r.report_date === localDate());
-      if (today) setForm(reportToForm(today));
+      // Don't overwrite what the person may already be typing into the cached copy.
+      if (today && !cachedToday) setForm(reportToForm(today));
     });
     api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
-  }, [historyUrl, me.id]);
+  }, [historyUrl, me.id, cachedToday]);
 
   // Live: keep history and my tasks fresh (without touching the form being edited).
   useEffect(() => {

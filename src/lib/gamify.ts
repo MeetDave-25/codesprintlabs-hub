@@ -27,7 +27,7 @@ export const SPRINT_PRESETS = [25, 50, 90] as const;
 /** How XP is earned (also shown on the Team page). */
 export const XP_RULES = [
   { label: "Daily report", xp: "10 + 2 per completed item (max 30)" },
-  { label: "Task done", xp: "15" },
+  { label: "Task done", xp: "15 (up to 5 tasks a day)" },
   { label: "Focus sprint", xp: "1 per 5 minutes" },
   { label: "Kudos received", xp: "10" },
   { label: "Kudos given", xp: "2" },

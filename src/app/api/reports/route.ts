@@ -1,6 +1,7 @@
 import { body, handle, HttpError, isDate, isStaff, requireApproved, str, strList, UUID_RE } from "@/lib/server/auth";
 import { REPORT_COLUMNS } from "@/lib/server/columns";
 import { db } from "@/lib/server/db";
+import { HUB_TZ } from "@/lib/server/sprints";
 import { notifyReport, safely } from "@/lib/server/push";
 import { after } from "next/server";
 
@@ -54,6 +55,14 @@ export const PUT = handle(async (req: Request) => {
   if (!completed.length && !inProgress.length && !removed.length && !notes) {
     throw new HttpError(400, "Add at least one task or a note");
   }
+  // No reports for future days, and no new ones far in the past (they'd fake streaks and XP).
+  // Reports that already exist can still be edited.
+  const [when] = await db()`
+    select ${b.report_date}::date > (now() at time zone ${HUB_TZ})::date + 1 as future,
+           ${b.report_date}::date < (now() at time zone ${HUB_TZ})::date - 14 as old,
+           exists (select 1 from daily_reports where user_id = ${me.id} and report_date = ${b.report_date}::date) as existing`;
+  if (when.future) throw new HttpError(400, "You can't report a day that hasn't happened yet");
+  if (when.old && !when.existing) throw new HttpError(400, "Reports can be added for the last 14 days only");
 
   const rows = await db().query(
     `insert into daily_reports (user_id, report_date, hours, completed, in_progress, removed, blockers, notes, mood, confidence)

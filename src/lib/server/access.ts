@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { db, USER_COLUMNS } from "./db";
 import { checkMainAccess, findMainAccountById, type MainAccess, type MainAccount } from "./main-site";
 import type { Profile } from "../types";
@@ -59,22 +60,33 @@ export async function linkMainAccount(account: MainAccount, access: MainAccess):
 export async function refreshAccess(user: Profile & { main_user_id: string | null; main_checked_at: string | null }): Promise<Profile> {
   if (!user.main_user_id || !process.env.MAIN_DATABASE_URL || user.status === "rejected") return user;
   if (user.main_checked_at && Date.now() - new Date(user.main_checked_at).getTime() < RECHECK_MS) return user;
+  // The website database is far away: check it after this response is sent, so nobody waits.
+  // The result applies from the next request on.
+  after(() => recheckWebsite(user));
+  return user;
+}
 
+async function recheckWebsite(user: Profile & { main_user_id: string | null; main_checked_at: string | null }) {
   try {
-    const account = await findMainAccountById(user.main_user_id);
+    // Claim this check, so several requests at once don't all query the website.
+    const claimed = await db().query(
+      `update users set main_checked_at = now()
+       where id = $1 and (main_checked_at is null or main_checked_at < now() - make_interval(secs => $2)) returning id`,
+      [user.id, RECHECK_MS / 1000],
+    );
+    if (!claimed[0]) return;
+    const account = await findMainAccountById(user.main_user_id!);
     const access: MainAccess = account
       ? await checkMainAccess(account)
       : { allowed: false, hubRole: "intern", internshipTitle: "", reason: "" };
     const status = access.allowed ? "approved" : "pending";
     const role = account?.role === "admin" ? "admin" : user.role;
-    const rows = await db().query(
+    await db().query(
       `update users set status = $2::user_status, role = $3::user_role, main_checked_at = now()
-       where id = $1 and status <> 'rejected' returning ${USER_COLUMNS}`,
+       where id = $1 and status <> 'rejected'`,
       [user.id, status, role],
     );
-    return (rows[0] as Profile) ?? user;
   } catch (err) {
     console.error("Website access check failed; keeping current status", err);
-    return user;
   }
 }

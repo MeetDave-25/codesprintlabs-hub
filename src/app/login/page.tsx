@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Alert } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, clearApiCache } from "@/lib/api-client";
 import { SITE } from "@/lib/site";
 
 export default function LoginPage() {
@@ -24,6 +24,7 @@ export default function LoginPage() {
       setLoading(false);
       return;
     }
+    clearApiCache(); // a fresh account: never show the previous person's cached screens
     const next = new URLSearchParams(window.location.search).get("next");
     window.location.href = next && next.startsWith("/hub") ? next : "/hub";
   }

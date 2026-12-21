@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
-import { api } from "@/lib/api-client";
+import { api, cached } from "@/lib/api-client";
 import type { PlayerStats } from "@/lib/gamify";
 import type { Kudos } from "@/lib/types";
 
@@ -16,7 +16,7 @@ export interface Game {
 /** XP, streaks, badges and the leaderboard: re-fetched whenever anything that earns XP changes. */
 export function useGame() {
   const { live } = useHub();
-  const [game, setGame] = useState<Game | null>(null);
+  const [game, setGame] = useState<Game | null>(() => cached<Game>("/api/gamification") ?? null);
   useEffect(() => {
     let cancelled = false;
     api<Game>("/api/gamification").then((g) => !cancelled && setGame(g)).catch(() => {});
@@ -30,15 +30,16 @@ export function useGame() {
 /** Kudos wall (or one person's kudos), live. */
 export function useKudos(userId?: string) {
   const { live } = useHub();
-  const [kudos, setKudos] = useState<Kudos[] | null>(null);
+  const url = `/api/kudos${userId ? `?user=${userId}` : ""}`;
+  const [kudos, setKudos] = useState<Kudos[] | null>(() => cached<{ kudos: Kudos[] }>(url)?.kudos ?? null);
   useEffect(() => {
     let cancelled = false;
-    api<{ kudos: Kudos[] }>(`/api/kudos${userId ? `?user=${userId}` : ""}`)
+    api<{ kudos: Kudos[] }>(url)
       .then((r) => !cancelled && setKudos(r.kudos))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [userId, live.kudos]);
+  }, [url, live.kudos]);
   return kudos;
 }

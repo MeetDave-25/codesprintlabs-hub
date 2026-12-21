@@ -1,6 +1,7 @@
 import { body, handle, HttpError, isStaff, requireApproved, str, uuid } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
 import { notifyComment, safely } from "@/lib/server/push";
+import { assertNotFlooding } from "@/lib/server/rate-limit";
 import { after } from "next/server";
 import type { Profile } from "@/lib/types";
 
@@ -24,6 +25,7 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/reports/
   const id = uuid((await ctx.params).id);
   await assertCanSee(me, id);
   const text = str((await body(req)).body, "Comment", { required: true, max: 2000 });
+  await assertNotFlooding("report_comments", "user_id", me.id, 10, 60);
   const [comment] = await db()`
     insert into report_comments (report_id, user_id, body) values (${id}, ${me.id}, ${text})
     returning id, report_id, user_id, body, created_at`;

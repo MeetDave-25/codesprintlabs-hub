@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api-client";
+import { api, cached } from "@/lib/api-client";
 import { buildPeople, type Enrollment, type Person } from "@/lib/people";
 import { useHub } from "./HubContext";
 
 /** Everyone (website applications + hub accounts), one entry per person. Staff only. */
 export function usePeople(): { people: Person[] | null; configured: boolean } {
   const { isStaff, profiles, live } = useHub();
-  const [enrollments, setEnrollments] = useState<Enrollment[] | null>(null);
-  const [configured, setConfigured] = useState(true);
+  type Res = { configured: boolean; enrollments: Enrollment[] };
+  const [enrollments, setEnrollments] = useState<Enrollment[] | null>(() => cached<Res>("/api/website/enrollments")?.enrollments ?? null);
+  const [configured, setConfigured] = useState(() => cached<Res>("/api/website/enrollments")?.configured ?? true);
 
   useEffect(() => {
     if (!isStaff) return;

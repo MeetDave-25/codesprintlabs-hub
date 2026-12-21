@@ -246,6 +246,9 @@ create trigger messages_notify after insert or update on messages
   for each row execute function notify_message();
 
 -- Statement-level "something changed" pings: clients re-fetch what they show.
+-- Row-level on purpose: a statement that changes nothing (e.g. "finish due sprints" when none
+-- are due, run on every heartbeat) must not wake every open app. Postgres sends one notice per
+-- transaction even when many rows change (identical payloads are merged).
 create or replace function notify_kind() returns trigger language plpgsql as $$
 begin
   perform pg_notify('hub_events', json_build_object('t', tg_argv[0])::text);
@@ -254,19 +257,19 @@ end $$;
 
 drop trigger if exists tasks_notify on tasks;
 create trigger tasks_notify after insert or update or delete on tasks
-  for each statement execute function notify_kind('tasks');
+  for each row execute function notify_kind('tasks');
 drop trigger if exists daily_reports_notify on daily_reports;
 create trigger daily_reports_notify after insert or update or delete on daily_reports
-  for each statement execute function notify_kind('reports');
+  for each row execute function notify_kind('reports');
 drop trigger if exists report_comments_notify on report_comments;
 create trigger report_comments_notify after insert or update or delete on report_comments
-  for each statement execute function notify_kind('reports');
+  for each row execute function notify_kind('reports');
 drop trigger if exists channels_notify on channels;
 create trigger channels_notify after insert or update or delete on channels
-  for each statement execute function notify_kind('channels');
+  for each row execute function notify_kind('channels');
 drop trigger if exists channel_members_notify on channel_members;
 create trigger channel_members_notify after insert or update or delete on channel_members
-  for each statement execute function notify_kind('channels');
+  for each row execute function notify_kind('channels');
 -- A reaction, or a reply added/removed, touches the parent message so it re-syncs live
 -- (new reaction list / reply count) through messages_notify.
 create or replace function bump_message() returns trigger language plpgsql as $$
@@ -288,16 +291,16 @@ create trigger messages_reply_bump after insert or update of deleted_at on messa
 
 drop trigger if exists sprints_notify on sprints;
 create trigger sprints_notify after insert or update or delete on sprints
-  for each statement execute function notify_kind('sprints');
+  for each row execute function notify_kind('sprints');
 drop trigger if exists kudos_notify on kudos;
 create trigger kudos_notify after insert or delete on kudos
-  for each statement execute function notify_kind('kudos');
+  for each row execute function notify_kind('kudos');
 
 -- Users: only changes people can see (not the periodic website re-check stamp).
 drop trigger if exists users_notify on users;
 drop trigger if exists users_notify_insdel on users;
 create trigger users_notify_insdel after insert or delete on users
-  for each statement execute function notify_kind('users');
+  for each row execute function notify_kind('users');
 drop trigger if exists users_notify_upd on users;
 create trigger users_notify_upd after update on users
   for each row when (
@@ -312,3 +315,16 @@ insert into channels (name, description) values
   ('daily-reports', 'Every submitted daily report is posted here automatically'),
   ('random',        'Off-topic, memes and fun')
 on conflict (name) do nothing;
+
+-- ---------- Anti-spam lookups (recent rows per person) --------------------------
+create index if not exists messages_user_created_idx on messages (user_id, created_at desc);
+create index if not exists tasks_creator_created_idx on tasks (created_by, created_at desc);
+create index if not exists report_comments_user_created_idx on report_comments (user_id, created_at desc);
+
+-- Actions that leave no row behind (like toggling a reaction on and off), counted for anti-spam.
+create table if not exists rate_events (
+  user_id uuid not null references users (id) on delete cascade,
+  kind    text not null,
+  at      timestamptz not null default now()
+);
+create index if not exists rate_events_lookup_idx on rate_events (user_id, kind, at desc);

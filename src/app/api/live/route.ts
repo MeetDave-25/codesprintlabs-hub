@@ -63,6 +63,9 @@ export async function GET(req: Request) {
   const encoder = new TextEncoder();
   let closed = false;
   let cleanup = () => {};
+  // Closing a connection that is still opening crashes the driver ("Sent before connected"),
+  // so always wait for the connect attempt to settle before ending it.
+  let connecting: Promise<unknown> = Promise.resolve();
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -87,7 +90,10 @@ export async function GET(req: Request) {
         clearInterval(heartbeat);
         clearTimeout(end);
         req.signal.removeEventListener("abort", cleanup);
-        pg.end().catch(() => {});
+        connecting.then(
+          () => pg.end().catch(() => {}),
+          () => {}, // never connected: nothing to close
+        );
         try {
           controller.close();
         } catch {
@@ -115,7 +121,10 @@ export async function GET(req: Request) {
             }
           }).catch(() => {});
         });
-        await pg.connect();
+        if (closed) return; // the browser left before we even started
+        connecting = pg.connect();
+        await connecting;
+        if (closed) return;
         await pg.query("listen hub_events");
 
         // Catch up on anything that changed while this browser was disconnected.

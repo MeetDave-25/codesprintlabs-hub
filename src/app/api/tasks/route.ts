@@ -2,6 +2,7 @@ import { body, handle, HttpError, isDate, isStaff, requireApproved, str, uuid } 
 import { TASK_COLUMNS, TASK_PRIORITIES, TASK_STATUSES } from "@/lib/server/columns";
 import { db } from "@/lib/server/db";
 import { notifyTask, safely } from "@/lib/server/push";
+import { assertNotFlooding } from "@/lib/server/rate-limit";
 import { after } from "next/server";
 
 /** Interns: tasks assigned to or created by them. Mentors/admins: all tasks. */
@@ -24,6 +25,7 @@ export const POST = handle(async (req: Request) => {
   const priority = TASK_PRIORITIES.includes(String(b.priority)) ? String(b.priority) : "medium";
   const status = TASK_STATUSES.includes(String(b.status)) ? String(b.status) : "todo";
   const due = isDate(b.due_date) ? b.due_date : null;
+  await assertNotFlooding("tasks", "created_by", me.id, 30, 600);
   // Interns can only create tasks for themselves.
   const assignee = isStaff(me) && b.assignee_id ? uuid(b.assignee_id, "assignee") : me.id;
   if (assignee !== me.id) {

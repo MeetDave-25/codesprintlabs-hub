@@ -32,12 +32,18 @@ export const POST = handle(async (req: Request) => {
   const message = str(b.message, "Message", { required: true, max: 280 });
   const [target] = await db()`select id from users where id = ${to} and status = 'approved'`;
   if (!target) throw new HttpError(404, "Teammate not found");
-  const [{ n }] = await db()`
-    select count(*)::int as n from kudos where from_user = ${me.id} and created_at > now() - interval '1 day'`;
-  if (n >= PER_DAY) throw new HttpError(429, `You can give ${PER_DAY} kudos a day. Try again tomorrow.`);
-  const [k] = await db()`
-    insert into kudos (from_user, to_user, emoji, message) values (${me.id}, ${to}, ${b.emoji}, ${message})
-    returning id, from_user, to_user, emoji, message, created_at`;
+  // One transaction, locked per giver: many requests at once still can't go past the daily limit.
+  const sql = db();
+  const [, inserted] = await sql.transaction([
+    sql`select pg_advisory_xact_lock(hashtext(${`kudos:${me.id}`}))`,
+    sql`
+      insert into kudos (from_user, to_user, emoji, message)
+      select ${me.id}, ${to}, ${b.emoji}, ${message}
+      where (select count(*) from kudos where from_user = ${me.id} and created_at > now() - interval '1 day') < ${PER_DAY}
+      returning id, from_user, to_user, emoji, message, created_at`,
+  ]);
+  const k = inserted[0];
+  if (!k) throw new HttpError(429, `You can give ${PER_DAY} kudos a day. Try again tomorrow.`);
   after(safely(() => notifyKudos(me, to, b.emoji as string, message)));
   return { kudos: k };
 });

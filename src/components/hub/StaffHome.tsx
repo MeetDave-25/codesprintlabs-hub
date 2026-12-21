@@ -9,7 +9,7 @@ import { GiveKudosSheet, KudosCard } from "@/components/team/Kudos";
 import { Leaderboard } from "@/components/team/Progress";
 import { useGame, useKudos } from "@/components/team/useGame";
 import { Avatar, Spinner } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, cached } from "@/lib/api-client";
 import type { DailyReport } from "@/lib/types";
 import { addDays, formatDate, localDate } from "@/lib/utils";
 import { EnableNotificationsCard } from "./NotificationSettings";
@@ -22,21 +22,22 @@ import { useHub } from "./HubContext";
  */
 export function StaffHome() {
   const { me, profiles, profileMap, channels, live } = useHub();
-  const [reports, setReports] = useState<DailyReport[] | null>(null);
+  const today = localDate();
+  const reportsUrl = `/api/reports?from=${addDays(today, -13)}&to=${today}`;
+  const [reports, setReports] = useState<DailyReport[] | null>(() => cached<{ reports: DailyReport[] }>(reportsUrl)?.reports ?? null);
   const [giving, setGiving] = useState(false);
   const game = useGame();
   const kudos = useKudos();
-  const today = localDate();
 
   useEffect(() => {
     let cancelled = false;
-    api<{ reports: DailyReport[] }>(`/api/reports?from=${addDays(today, -13)}&to=${today}`)
+    api<{ reports: DailyReport[] }>(reportsUrl)
       .then((r) => !cancelled && setReports(r.reports))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [today, live.reports]);
+  }, [reportsUrl, live.reports]);
 
   if (!reports) return <Spinner />;
 

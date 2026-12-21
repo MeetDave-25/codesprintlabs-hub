@@ -2,6 +2,7 @@ import { body, handle, HttpError, requireApproved, str, uuid } from "@/lib/serve
 import { assertChannelAccess, MESSAGE_COLUMNS } from "@/lib/server/chat";
 import { db } from "@/lib/server/db";
 import { notifyMessage, safely } from "@/lib/server/push";
+import { assertNotFlooding } from "@/lib/server/rate-limit";
 import { after } from "next/server";
 
 /** Latest 50 top-level messages (or 50 before ?before=ISO), oldest first. Replies live in threads. */
@@ -31,6 +32,7 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/channels
   const input = await body(req);
   const text = str(input.body, "Message", { required: true, max: 4000 });
   const parentId = input.parent_id == null || input.parent_id === "" ? null : uuid(input.parent_id);
+  await assertNotFlooding("messages", "user_id", me.id, 20, 30);
 
   if (parentId) {
     const [p] = await db()`select channel_id, parent_id from messages where id = ${parentId} and deleted_at is null`;

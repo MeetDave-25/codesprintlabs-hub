@@ -11,7 +11,7 @@ import { KudosCard } from "@/components/team/Kudos";
 import { LevelCard } from "@/components/team/Progress";
 import { useGame, useKudos } from "@/components/team/useGame";
 import { Avatar, PriorityBadge, Segmented, Spinner, STATUS_META } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, cached } from "@/lib/api-client";
 import { ACCESS_META, ENROLLMENT_STATUS, isLive } from "@/lib/people";
 import type { DailyReport, Task } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
@@ -40,10 +40,14 @@ export default function InternPage() {
   const { isStaff, me, profileMap, live } = useHub();
   const { people } = usePeople();
   const [days, setDays] = useState(30);
-  const [reports, setReports] = useState<DailyReport[] | null>(null);
-  const [tasks, setTasks] = useState<Task[] | null>(null);
   const today = localDate();
   const from = addDays(today, -(days - 1));
+  const [reports, setReports] = useState<DailyReport[] | null>(
+    () => cached<{ reports: DailyReport[] }>(`/api/reports?user=${id}&from=${from}&to=${today}`)?.reports ?? null,
+  );
+  const [tasks, setTasks] = useState<Task[] | null>(
+    () => cached<{ tasks: Task[] }>("/api/tasks")?.tasks.filter((t) => t.assignee_id === id) ?? null,
+  );
   const profile = profileMap.get(id);
   const person = people?.find((p) => p.key === id);
   const game = useGame();

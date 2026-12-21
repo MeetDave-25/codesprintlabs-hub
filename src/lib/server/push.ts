@@ -171,7 +171,9 @@ export async function notifySprintDone(userId: string, label: string, minutes: n
 /** Report comment → the report's owner, plus everyone else who commented on it. */
 export async function notifyComment(me: Profile, reportId: string, text: string) {
   const [r] = await db()`
-    select r.user_id, array(select distinct user_id from report_comments where report_id = r.id) as commenters
+    select r.user_id, array(
+             select distinct c.user_id from report_comments c join users u on u.id = c.user_id
+             where c.report_id = r.id and u.role in ('admin', 'mentor')) as commenters
     from daily_reports r where r.id = ${reportId}`;
   if (!r) return;
   if (r.user_id !== me.id) {
