@@ -78,10 +78,14 @@ export async function verifyMainPassword(account: MainAccount, password: string)
   }
 }
 
+/** "Approved" on the website, including students who asked for completion or finished. */
+const ENROLLED = new Set(["approved", "completion_requested", "completed"]);
+
 /**
  * Who may use the hub:
  *  - main-site admins, and
  *  - active students with at least one APPROVED internship enrollment that was not withdrawn.
+ *    Asking for completion, or finishing, keeps access.
  */
 export async function checkMainAccess(account: MainAccount): Promise<MainAccess> {
   if (account.status !== "active") {
@@ -98,7 +102,7 @@ export async function checkMainAccess(account: MainAccount): Promise<MainAccess>
     left join internships i on i.id::text = e."internshipId"
     where e."userId" = ${account.id}
     order by e."approvedAt" desc nulls last, e.created_at desc`;
-  const approved = rows.filter((r) => r.status === "approved" && r.withdrawal !== "approved");
+  const approved = rows.filter((r) => ENROLLED.has(r.status) && r.withdrawal !== "approved");
 
   if (approved.length) {
     return {
@@ -119,6 +123,23 @@ export async function checkMainAccess(account: MainAccount): Promise<MainAccess>
         ? "You don't have an approved internship on codesprintlabs.com."
         : "You haven't enrolled in an internship on codesprintlabs.com yet.",
   };
+}
+
+/** Everyone who may use the hub right now (same rules as checkMainAccess), for picking a teammate. */
+export async function listWebsiteTeam(): Promise<{ id: string; name: string; title: string }[]> {
+  const rows = await mainDb()`
+    select u.id::text as id, coalesce(u.name, '') as name,
+           case when u.role = 'admin' then 'CodeSprint Labs team' else coalesce(e.title, '') end as title
+    from users u
+    left join lateral (
+      select string_agg(distinct coalesce(nullif(r."internshipTitle", ''), i.title), ', ') as title, count(*) as n
+      from enrollment_requests r left join internships i on i.id::text = r."internshipId"
+      where r."userId" = u.id::text and r.status = any(${[...ENROLLED]})
+        and coalesce(r."withdrawalStatus", '') <> 'approved'
+    ) e on true
+    where coalesce(u.status, 'active') = 'active' and (u.role = 'admin' or e.n > 0)
+    order by u.name`;
+  return rows as { id: string; name: string; title: string }[];
 }
 
 export interface WebsiteEnrollment {
