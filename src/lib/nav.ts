@@ -1,4 +1,5 @@
 import {
+  Briefcase,
   ClipboardList,
   House,
   KanbanSquare,
@@ -27,6 +28,8 @@ export const NAV: NavItem[] = [
   { href: "/hub/reports", label: "Daily report", short: "Report", icon: ClipboardList, internOnly: true },
   { href: "/hub/chat", label: "Chat", short: "Chat", icon: MessagesSquare },
   { href: "/hub/tasks", label: "Task board", short: "Tasks", icon: KanbanSquare },
+  { href: "/hub/work", label: "My internship", short: "Internship", icon: Briefcase, internOnly: true, inMenu: true },
+  { href: "/hub/work", label: "Internship teams", short: "Teams", icon: Briefcase, staffOnly: true, inMenu: true },
   { href: "/hub/team", label: "Team & kudos", short: "Team", icon: Trophy, inMenu: true },
   { href: "/hub/dashboard", label: "Mentor dashboard", short: "Dashboard", icon: LayoutDashboard, staffOnly: true },
   { href: "/hub/members", label: "Members", short: "Members", icon: Users, staffOnly: true },

@@ -18,7 +18,7 @@ export function mainSiteConfigured(): boolean {
   return !!process.env.MAIN_DATABASE_URL;
 }
 
-function mainDb(): NeonQueryFunction<false, false> {
+export function mainDb(): NeonQueryFunction<false, false> {
   if (!_sql) {
     const url = process.env.MAIN_DATABASE_URL;
     if (!url) throw new Error("MAIN_DATABASE_URL is not set");
@@ -79,7 +79,7 @@ export async function verifyMainPassword(account: MainAccount, password: string)
 }
 
 /** "Approved" on the website, including students who asked for completion or finished. */
-const ENROLLED = new Set(["approved", "completion_requested", "completed"]);
+export const ENROLLED = new Set(["approved", "completion_requested", "completed"]);
 
 /**
  * Who may use the hub:

@@ -6,6 +6,7 @@ import { useHub } from "@/components/hub/HubContext";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { emptyReport, formToPayload, ReportForm, reportToForm, type ReportFormState } from "@/components/reports/ReportForm";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
+import { useWork } from "@/components/work/useWork";
 import { api, cached } from "@/lib/api-client";
 import type { DailyReport, Task } from "@/lib/types";
 import { addDays, formatDate, localDate } from "@/lib/utils";
@@ -46,6 +47,15 @@ export default function ReportsPage() {
     if (!live.tasks) return;
     api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
   }, [live.tasks, me.id]);
+
+  // Tasks sent in on the website that day are offered as one-tap "completed" lines too.
+  const { work } = useWork();
+  const fromWebsite: Task[] = (work?.tasks ?? [])
+    .filter((t) => t.submittedAt && t.status !== "rejected" && localDate(new Date(t.submittedAt)) === form.report_date)
+    .map((t) => ({
+      id: `website-${t.id}`, title: t.title, description: "", status: "done", priority: "medium",
+      assignee_id: me.id, created_by: null, due_date: null, created_at: t.submittedAt!, updated_at: t.submittedAt!,
+    }));
 
   const existing = reports?.find((r) => r.report_date === form.report_date);
 
@@ -110,7 +120,7 @@ export default function ReportsPage() {
             saving={saving}
             isUpdate={!!existing}
             message={msg}
-            tasks={tasks}
+            tasks={[...fromWebsite, ...tasks]}
           />
         </div>
 

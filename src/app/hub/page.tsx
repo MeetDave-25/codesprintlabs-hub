@@ -11,6 +11,7 @@ import { clock, minutesLabel, remaining, useSprint } from "@/components/sprint/S
 import { GiveKudosSheet, KudosCard } from "@/components/team/Kudos";
 import { Leaderboard, LevelCard } from "@/components/team/Progress";
 import { useGame, useKudos } from "@/components/team/useGame";
+import { WorkHomeCard } from "@/components/work/WorkHomeCard";
 import { PriorityBadge, Spinner, STATUS_META } from "@/components/ui";
 import { levelFor } from "@/lib/gamify";
 import { api, cached } from "@/lib/api-client";
@@ -77,7 +78,7 @@ function InternHome() {
 
       <EnableNotificationsCard />
       <InstallCard />
-
+      <WorkHomeCard />
 
       <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
         {/* Today's report — the primary action */}
