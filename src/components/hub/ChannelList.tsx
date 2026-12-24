@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Avatar } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { useHub } from "./HubContext";
+import { useHub, warmConversation } from "./HubContext";
 
 /**
  * Channels + DMs. `variant="dark"` is used in the desktop sidebar,
@@ -66,7 +66,7 @@ export function ChannelList({
           const active = pathname === href;
           const isUnread = unread.has(c.id) && !active;
           return (
-            <Link key={c.id} href={href} className={row(active, isUnread)}>
+            <Link key={c.id} href={href} onPointerDown={() => warmConversation(c.id)} onPointerEnter={() => warmConversation(c.id)} className={row(active, isUnread)}>
               <Hash size={dark ? 15 : 18} className="shrink-0 opacity-70" />
               <span className="truncate">{c.name}</span>
               {isUnread && dot}
@@ -83,7 +83,7 @@ export function ChannelList({
           const active = pathname === href;
           const isUnread = unread.has(c.id) && !active;
           return (
-            <Link key={c.id} href={href} className={row(active, isUnread)}>
+            <Link key={c.id} href={href} onPointerDown={() => warmConversation(c.id)} onPointerEnter={() => warmConversation(c.id)} className={row(active, isUnread)}>
               <Avatar profile={p} size={dark ? 22 : 30} online={p && p.id !== me.id ? online.has(p.id) : undefined} />
               <span className="truncate">{p ? (p.id === me.id ? `${p.full_name} (you)` : p.full_name) : "…"}</span>
               {isUnread && dot}

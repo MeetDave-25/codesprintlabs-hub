@@ -9,10 +9,11 @@ import { after } from "next/server";
 export const GET = handle(async (req: Request, ctx: RouteContext<"/api/channels/[id]/messages">) => {
   const me = await requireApproved();
   const id = uuid((await ctx.params).id);
-  await assertChannelAccess(me.id, id);
   const before = new URL(req.url).searchParams.get("before");
   const beforeTs = before && !Number.isNaN(Date.parse(before)) ? before : null;
-  const rows = await db().query(
+  // The access check runs alongside the fetch (one round trip, not two); the rows are only
+  // returned if it passes.
+  const [, rows] = await Promise.all([assertChannelAccess(me.id, id), db().query(
     `select * from (
        select ${MESSAGE_COLUMNS} from messages
        where channel_id = $1 and parent_id is null and deleted_at is null
@@ -20,7 +21,7 @@ export const GET = handle(async (req: Request, ctx: RouteContext<"/api/channels/
        order by created_at desc limit 50
      ) t order by created_at`,
     [id, beforeTs],
-  );
+  )]);
   return { messages: rows, hasMore: rows.length === 50 };
 });
 

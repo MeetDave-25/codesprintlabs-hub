@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, prefetch } from "@/lib/api-client";
+import { api, prefetch, updateCached } from "@/lib/api-client";
+import { mergeLive } from "@/components/chat/useSend";
 import { type NotifyPrefs, withDefaults } from "@/lib/notify";
 import { registerServiceWorker, syncPush } from "@/lib/push-client";
 import type { Channel, Message, Profile } from "@/lib/types";
@@ -53,6 +54,34 @@ export interface Boot {
 }
 
 const HubContext = createContext<HubState | null>(null);
+
+export const messagesPath = (channelId: string) => `/api/channels/${channelId}/messages`;
+type MessagesRes = { messages: Message[]; hasMore: boolean };
+type ThreadRes = { parent: Message; replies: Message[] };
+
+/** Conversations with the latest activity first. */
+function recentConversations(channels: Channel[], n: number) {
+  return [...channels]
+    .filter((c) => c.last)
+    .sort((a, b) => (b.last?.created_at ?? "").localeCompare(a.last?.created_at ?? ""))
+    .slice(0, n)
+    .map((c) => c.id);
+}
+
+/** A live message also updates cached conversations/threads, so they open already current. */
+function keepCacheCurrent(m: Message, meId: string) {
+  if (!m.parent_id) {
+    updateCached<MessagesRes>(messagesPath(m.channel_id), (d) => ({ ...d, messages: mergeLive(d.messages, m, meId).slice(-80) }));
+    updateCached<ThreadRes>(`/api/messages/${m.id}/thread`, (d) => (m.deleted ? d : { ...d, parent: m }));
+  } else {
+    updateCached<ThreadRes>(`/api/messages/${m.parent_id}/thread`, (d) => ({ ...d, replies: mergeLive(d.replies, m, meId) }));
+  }
+}
+
+/** Start loading a conversation before it's opened (finger down / hover on its row). */
+export function warmConversation(channelId: string) {
+  prefetch([messagesPath(channelId)]);
+}
 
 export function useHub(): HubState {
   const ctx = useContext(HubContext);
@@ -123,11 +152,16 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
     threadRef.current = id;
   }, []);
 
-  // Warm the cache for the screens people open most, once the hub is idle.
+  // Warm the cache for the screens people open most, once the hub is idle:
+  // tasks, team, and the most recent conversations (so they open instantly).
+  const [recentChats] = useState(() => recentConversations(boot.channels ?? [], 6));
   useEffect(() => {
-    const t = setTimeout(() => prefetch(["/api/tasks", "/api/gamification", "/api/kudos"]), 2500);
+    const t = setTimeout(() => {
+      prefetch(["/api/tasks", "/api/gamification", "/api/kudos"]);
+      prefetch(recentChats.map(messagesPath));
+    }, 2500);
     return () => clearTimeout(t);
-  }, []);
+  }, [recentChats]);
 
   // Real-time: one Server-Sent Events stream per tab (/api/live) pushes every
   // message change and "re-fetch" pings. If it drops, we reconnect with ?since=
@@ -148,6 +182,7 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
       seen.current.set(m.id, m.updated_at);
       if (seen.current.size > 2000) seen.current.clear();
       listeners.current.forEach((fn) => fn(m));
+      keepCacheCurrent(m, me.id);
       if (isNew && !m.parent_id) {
         // Keep the inbox preview current without re-fetching channels.
         setChannels((prev) =>

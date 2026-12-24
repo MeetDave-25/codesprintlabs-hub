@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { Spinner } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, cached } from "@/lib/api-client";
 import { encodeMentions } from "@/lib/mentions";
 import type { Message } from "@/lib/types";
 import { Composer } from "./Composer";
@@ -31,8 +31,16 @@ function Thread({ channelId, threadId, title }: { channelId: string; threadId: s
   const { me, profiles, online, onMessage, setActiveThread } = useHub();
   const router = useRouter();
   const pathname = usePathname();
-  const [parent, setParent] = useState<Message | null>(null);
-  const [replies, setReplies] = useState<Message[] | null>(null);
+  // Paint from the last copy of this thread (or at least its first message from the conversation).
+  const [parent, setParent] = useState<Message | null>(
+    () =>
+      cached<{ parent: Message }>(`/api/messages/${threadId}/thread`)?.parent ??
+      cached<{ messages: Message[] }>(`/api/channels/${channelId}/messages`)?.messages.find((m) => m.id === threadId) ??
+      null,
+  );
+  const [replies, setReplies] = useState<Message[] | null>(
+    () => cached<{ replies: Message[] }>(`/api/messages/${threadId}/thread`)?.replies ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const scroller = useRef<HTMLDivElement>(null);

@@ -7,7 +7,7 @@ import { Avatar } from "@/components/ui";
 import { decodeMentions } from "@/lib/mentions";
 import type { Channel } from "@/lib/types";
 import { cn, formatTime, localDate } from "@/lib/utils";
-import { useHub } from "./HubContext";
+import { useHub, warmConversation } from "./HubContext";
 
 function when(iso: string) {
   const d = new Date(iso);
@@ -61,7 +61,7 @@ export function ChatInbox({ onNewDm, onNewChannel }: { onNewDm: () => void; onNe
           const Icon = c.name === "announcements" ? Megaphone : Hash;
           return (
             <li key={c.id}>
-              <Link href={`/hub/c/${c.id}`} className="flex min-h-[72px] items-center gap-3 rounded-2xl px-2 py-2 transition active:bg-cream-2 hover:bg-cream-2/70">
+              <Link href={`/hub/c/${c.id}`} onPointerDown={() => warmConversation(c.id)} onPointerEnter={() => warmConversation(c.id)} className="flex min-h-[72px] items-center gap-3 rounded-2xl px-2 py-2 transition active:bg-cream-2 hover:bg-cream-2/70">
                 {partner ? (
                   <Avatar profile={partner} size={48} online={partner.id !== me.id ? online.has(partner.id) : undefined} />
                 ) : (

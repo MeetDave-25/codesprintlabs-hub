@@ -64,18 +64,51 @@ function remember(path: string, data: unknown) {
   if (NO_CACHE.some((p) => path.startsWith(p))) return;
   memory.set(path, data);
   fetchedAt.set(path, Date.now());
+  persist(path, data);
+}
+
+function persist(path: string, data: unknown) {
+  const s = storage();
+  if (!s) return;
+  let raw: string;
   try {
-    const raw = JSON.stringify(data);
-    if (raw.length <= MAX_BYTES) storage()?.setItem(PREFIX + path, raw);
+    raw = JSON.stringify(data);
   } catch {
-    // storage full or blocked (private mode): memory cache still works
+    return;
   }
+  if (raw.length > MAX_BYTES) return;
+  try {
+    s.setItem(PREFIX + path, raw);
+  } catch {
+    // Storage full: drop the cached conversations (the bulkiest part) and try once more.
+    try {
+      for (const key of Object.keys(s)) if (key.startsWith(`${PREFIX}/api/channels/`) || key.startsWith(`${PREFIX}/api/messages/`)) s.removeItem(key);
+      s.setItem(PREFIX + path, raw);
+    } catch {
+      // blocked (private mode): the memory cache still works
+    }
+  }
+}
+
+/** Change a cached response in place (e.g. a live message), if we have it. */
+export function updateCached<T>(path: string, change: (data: T) => T) {
+  const current = cached<T>(path);
+  if (current === undefined) return;
+  const next = change(current);
+  if (next === current) return;
+  memory.set(path, next);
+  persist(path, next);
+}
+
+/** Has `path` arrived fresh in the last `ms` (this page load)? */
+export function isFresh(path: string, ms = 30_000) {
+  return Date.now() - (fetchedAt.get(path) ?? 0) < ms;
 }
 
 /** Warm the cache for screens the user is likely to open next (errors ignored). */
 export function prefetch(paths: string[]) {
   for (const p of paths) {
-    if (Date.now() - (fetchedAt.get(p) ?? 0) < 30_000) continue; // a screen just loaded it
+    if (isFresh(p)) continue; // a screen just loaded it
     api(p).catch(() => {});
   }
 }
