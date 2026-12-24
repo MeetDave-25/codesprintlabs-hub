@@ -21,6 +21,10 @@ export const viewport: Viewport = {
   themeColor: "#f4f2eb",
   width: "device-width",
   initialScale: 1,
+  // App-like on phones: the page keeps one size (no pinch, double-tap or focus zoom).
+  minimumScale: 1,
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: "cover",
 };
 

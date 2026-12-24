@@ -135,8 +135,16 @@ body {
   animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* Never wider than the screen. clip, not hidden: hidden would break sticky headers. */
+html,
+body {
+  overflow-x: clip;
+}
+
 /* Phones: 16px+ text in form fields stops iOS Safari from zooming in on focus. */
 @media (pointer: coarse) {
+  /* iPhones ignore the viewport zoom lock; this stops pinch and double-tap zoom there too. */
+  html { touch-action: pan-x pan-y; }
   input,
   textarea,
   select {
