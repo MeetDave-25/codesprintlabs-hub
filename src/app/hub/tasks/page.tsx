@@ -167,7 +167,7 @@ export default function TasksPage() {
 
       {/* Mobile: one column at a time, swipe or tap a tab to switch */}
       <div className="pb-28 md:hidden">
-        <div className="no-scrollbar sticky top-0 z-10 -mb-1 flex gap-2 overflow-x-auto bg-cream px-4 py-2" role="tablist" aria-label="Task status">
+        <div className="no-scrollbar sticky top-0 z-10 -mb-1 flex gap-1.5 overflow-x-auto bg-cream px-4 py-2" role="tablist" aria-label="Task status">
           {COLUMNS.map((c) => {
             const active = c.status === mobileCol;
             return (
@@ -175,13 +175,15 @@ export default function TasksPage() {
                 key={c.status}
                 role="tab"
                 aria-selected={active}
-                onClick={() => setMobileCol(c.status)}
+                onClick={(e) => {
+                  setMobileCol(c.status);
+                  e.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+                }}
                 className={cn(
-                  "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium whitespace-nowrap transition",
+                  "inline-flex min-h-11 flex-1 shrink-0 items-center justify-center gap-1.5 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap transition",
                   active ? "border-ink bg-ink text-cream" : "border-line-strong bg-paper text-ink",
                 )}
               >
-                <span className={cn("h-2 w-2 rounded-full", STATUS_META[c.status].dot)} />
                 {c.title}
                 <span className={cn("rounded-full px-1.5 text-xs tabular-nums", active ? "bg-cream/20" : "bg-cream-2 text-muted")}>{count(c.status)}</span>
               </button>

@@ -141,6 +141,12 @@ body {
   overflow-x: clip;
 }
 
+/* A grid column may never grow past its container. Without this, one long row of
+   buttons or a long word makes the whole page wider than the phone. */
+@layer base {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Phones: 16px+ text in form fields stops iOS Safari from zooming in on focus. */
 @media (pointer: coarse) {
   /* iPhones ignore the viewport zoom lock; this stops pinch and double-tap zoom there too. */

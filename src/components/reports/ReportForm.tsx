@@ -85,6 +85,8 @@ export function ReportForm({
 
   const chips = tasks.filter((t) => t.status !== "todo");
 
+  const typed = [form.completed, form.in_progress, form.removed, form.blockers, form.notes, form.extra_reason].some((s) => s.trim());
+
   // Optional sections stay folded away until needed (or already filled in).
   const [opened, setOpened] = useState<Set<OptionalKey>>(new Set());
   const show = (k: OptionalKey) => !!form[k].trim() || opened.has(k);
@@ -118,13 +120,13 @@ export function ReportForm({
         e.preventDefault();
         onSubmit();
       }}
-      className="card space-y-6 p-5 sm:p-6"
+      className="card space-y-6 p-4 pb-0 sm:p-6"
     >
       {/* Date + hours */}
-      <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
+      <div className="grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
         <div>
-          <span className="label">Date</span>
-          <div className="input flex h-12 items-center whitespace-nowrap" aria-label="Report date">
+          <span className="label hidden sm:block">Date</span>
+          <div className="text-sm font-semibold whitespace-nowrap sm:flex sm:h-12 sm:items-center sm:rounded-2xl sm:border sm:border-line-strong sm:px-4 sm:text-[15px] sm:font-normal" aria-label="Report date">
             Today · {formatDate(form.report_date)}
           </div>
         </div>
@@ -135,17 +137,17 @@ export function ReportForm({
               <Minus size={18} />
             </button>
             <input id="hours" type="number" inputMode="decimal" step="0.25" min="0" max="24" required
-              className="input h-12 w-24 text-center text-lg font-bold" value={form.hours} onChange={set("hours")} placeholder="0" />
+              className="input h-12 min-w-0 flex-1 text-center text-lg font-bold sm:max-w-24" value={form.hours} onChange={set("hours")} placeholder="0" />
             <button type="button" className="icon-btn h-12 w-12 border border-line-strong bg-paper" onClick={() => setHours(hours + 0.5)} aria-label="Increase hours">
               <Plus size={18} />
             </button>
           </div>
         </div>
       </div>
-      <div className="no-scrollbar -mt-3 flex gap-2 overflow-x-auto">
+      <div className="-mt-3 grid grid-cols-4 gap-2 sm:flex">
         {[2, 4, 6, 8].map((h) => (
           <button type="button" key={h} onClick={() => setHours(h)}
-            className={cn("min-h-9 shrink-0 rounded-full border px-4 text-sm font-semibold transition",
+            className={cn("min-h-11 rounded-full border px-2 text-sm sm:min-h-9 sm:px-4 font-semibold transition",
               hours === h ? "border-ink bg-ink text-lime" : "border-line-strong bg-paper hover:bg-cream-2")}>
             {h} h
           </button>
@@ -186,17 +188,17 @@ export function ReportForm({
       )}
 
       {/* Team Pulse */}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
         <div>
           <span className="label">How did today feel?</span>
           <div className="flex gap-1.5" role="radiogroup" aria-label="Mood">
             {MOODS.map((m) => (
               <button type="button" key={m.v} role="radio" aria-checked={form.mood === m.v} title={m.label}
                 onClick={() => setForm((f) => ({ ...f, mood: f.mood === m.v ? null : m.v }))}
-                className={cn("grid h-12 flex-1 place-items-center rounded-2xl border text-2xl transition active:scale-95",
+                className={cn("flex h-16 min-w-0 flex-1 flex-col items-center justify-center rounded-2xl border text-2xl leading-none transition active:scale-95",
                   form.mood === m.v ? "border-ink bg-lime" : "border-line bg-paper grayscale-[40%] hover:grayscale-0")}>
                 <span aria-hidden>{m.emoji}</span>
-                <span className="sr-only">{m.label}</span>
+                <span className="mt-1.5 text-[11px] font-medium">{m.label}</span>
               </button>
             ))}
           </div>
@@ -207,7 +209,7 @@ export function ReportForm({
             {CONFIDENCE.map((c) => (
               <button type="button" key={c.v} role="radio" aria-checked={form.confidence === c.v} title={c.label}
                 onClick={() => setForm((f) => ({ ...f, confidence: f.confidence === c.v ? null : c.v }))}
-                className={cn("h-12 flex-1 rounded-2xl border text-sm font-bold transition active:scale-95",
+                className={cn("h-12 min-w-0 flex-1 rounded-2xl border text-sm font-bold sm:h-16 transition active:scale-95",
                   form.confidence === c.v ? "border-ink bg-ink text-lime" : "border-line bg-paper hover:border-line-strong")}>
                 {c.v}
               </button>
@@ -224,16 +226,16 @@ export function ReportForm({
           <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap">
             {tracked?.labels.filter((l) => !chips.some((t) => t.title === l)).map((l) => (
               <button type="button" key={`s-${l}`} onClick={() => addLine("completed", l)}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-paper px-3.5 text-[13px] transition hover:border-ink hover:bg-lime">
-                <Timer size={13} /> {l}
+                className="inline-flex min-h-11 max-w-[70vw] shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-paper px-3.5 text-[13px] sm:min-h-9 sm:max-w-xs transition hover:border-ink hover:bg-lime">
+                <Timer size={13} className="shrink-0" /> <span className="truncate">{l}</span>
               </button>
             ))}
             {chips.map((t) => {
               const target: ListKey = t.status === "done" ? "completed" : t.status === "removed" ? "removed" : "in_progress";
               return (
                 <button type="button" key={t.id} onClick={() => addLine(target, t.title)}
-                  className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-paper px-3.5 text-[13px] transition hover:border-ink hover:bg-lime">
-                  <Plus size={13} /> {t.title}
+                  className="inline-flex min-h-11 max-w-[70vw] shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-paper px-3.5 text-[13px] sm:min-h-9 sm:max-w-xs transition hover:border-ink hover:bg-lime">
+                  <Plus size={13} className="shrink-0" /> <span className="truncate">{t.title}</span>
                 </button>
               );
             })}
@@ -264,7 +266,7 @@ export function ReportForm({
         <div className="flex flex-wrap gap-2">
           {OPTIONAL.filter((o) => !show(o.key)).map((o) => (
             <button type="button" key={o.key} onClick={() => setOpened((s) => new Set(s).add(o.key))}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-4 text-sm font-medium text-muted transition hover:border-ink hover:text-ink">
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3.5 sm:px-4 text-sm font-medium text-muted transition hover:border-ink hover:text-ink">
               <Plus size={15} /> {o.label}
             </button>
           ))}
@@ -276,8 +278,8 @@ export function ReportForm({
       {message && <Alert tone={message.ok ? "ok" : "error"}>{message.text}</Alert>}
 
       {/* On phones the save button stays in reach above the tab bar while you scroll. */}
-      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 -mx-5 flex gap-2 border-t border-line bg-paper/95 px-5 py-3 backdrop-blur sm:static sm:mx-0 sm:justify-end sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none lg:bottom-0">
-        <button type="button" className="btn-outline" onClick={onReset}>Reset</button>
+      <div className="sticky bottom-0 z-10 -mx-4 flex gap-2 rounded-b-3xl border-t border-line bg-paper px-4 py-3 sm:static sm:mx-0 sm:justify-end sm:border-0 sm:p-0">
+        {typed && <button type="button" className="btn-outline" onClick={onReset}>Clear</button>}
         <button className="btn-primary flex-1 sm:min-w-44 sm:flex-none" disabled={saving}>
           {saving ? "Submitting…" : "Submit report"}
         </button>
@@ -293,7 +295,7 @@ function Field({ id, icon, label, hint, rows = 3, ...props }: {
   return (
     <div>
       <label className="label flex items-center gap-2" htmlFor={id}>{icon} {label}</label>
-      <textarea id={id} rows={rows} className="input resize-y leading-relaxed" {...props} />
+      <textarea id={id} rows={rows} className="input field-sizing-content max-h-80 min-h-20 resize-y leading-relaxed" {...props} />
       {hint && <p className="hint">{hint}</p>}
     </div>
   );

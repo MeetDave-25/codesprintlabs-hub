@@ -77,11 +77,11 @@ export function ReportCard({
 
   return (
     <article className="card @container overflow-hidden">
-      <header className="flex items-center gap-3 p-5 pb-0">
+      <header className="flex items-center gap-2 p-4 pb-0 sm:gap-3 sm:p-5 sm:pb-0">
         {showAuthor && <Avatar profile={author} size={40} />}
         <div className="min-w-0 flex-1">
           {showAuthor && <div className="truncate font-semibold">{author?.full_name ?? "Unknown"}</div>}
-          <div className={showAuthor ? "text-sm text-muted" : "font-semibold"}>{formatDate(report.report_date)}</div>
+          <div className={showAuthor ? "text-[13px] text-muted sm:text-sm" : "font-semibold"}>{formatDate(report.report_date)}</div>
         </div>
         {report.mood ? (
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-paper text-xl"
@@ -89,13 +89,13 @@ export function ReportCard({
             {moodEmoji(report.mood)}
           </span>
         ) : null}
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-sm font-bold text-lime">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-2.5 py-1.5 text-sm font-bold whitespace-nowrap text-lime sm:px-3">
           <Clock size={14} /> {report.hours} h
         </span>
       </header>
 
       {/* Verified (sprint) hours, and the rest stated plainly: not a warning. */}
-      <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-xs empty:hidden">
+      <div className="flex flex-wrap items-center gap-2 px-4 pt-3 sm:px-5 text-xs empty:hidden">
         {verifiedHours(report) > 0 && (
           <span className="inline-flex items-center gap-1 rounded-full bg-lime/40 px-2.5 py-1 font-semibold text-ink">
             <ShieldCheck size={13} /> {fmtHours(verifiedHours(report))} verified
@@ -113,20 +113,20 @@ export function ReportCard({
         ))}
       </div>
       {report.extra_reason && (
-        <p className="px-5 pt-2 text-xs text-muted">
+        <p className="px-4 pt-2 sm:px-5 text-xs text-muted">
           <b className="text-ink">Without a sprint:</b> {report.extra_reason}
         </p>
       )}
 
       {/* Columns follow the card's own width (container query), not the screen's. */}
-      <div className="grid gap-4 p-5 @lg:grid-cols-2 @3xl:grid-cols-3">
+      <div className="grid gap-4 p-4 sm:p-5 @lg:grid-cols-2 @3xl:grid-cols-3">
         <TaskList icon={<CircleCheck size={14} className="text-green-600" />} title="Completed" items={report.completed} />
         <TaskList icon={<CircleDashed size={14} className="text-cyan-600" />} title="In progress" items={report.in_progress} />
         <TaskList icon={<CircleSlash size={14} className="text-red-500" />} title="Removed" items={report.removed} strike />
       </div>
 
       {(report.blockers || report.notes) && (
-        <div className="space-y-2 px-5 pb-5">
+        <div className="space-y-2 px-4 pb-4 sm:px-5 sm:pb-5">
           {report.blockers && (
             <p className="flex gap-2 rounded-2xl bg-orange-50 px-4 py-3 text-sm text-orange-900">
               <OctagonAlert size={17} className="mt-px shrink-0" /> <span><b>Blocker:</b> {report.blockers}</span>

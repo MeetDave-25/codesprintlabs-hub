@@ -105,7 +105,8 @@ function Workspace({ children }: { children: React.ReactNode }) {
         <main
           className={cn(
             "dot-grid min-h-0 flex-1",
-            inConversation ? "flex flex-col" : "scroll-thin overflow-y-auto pb-24 lg:pb-0",
+            inConversation ? "flex flex-col" : // Ends above the phone tab bar (4rem + its border), so nothing hides behind it.
+              "scroll-thin mb-[calc(4rem+1px+env(safe-area-inset-bottom))] overflow-y-auto overflow-x-clip lg:mb-0",
           )}
         >
           {children}

@@ -69,6 +69,7 @@ export default function ReportsPage() {
       await api("/api/reports", { method: "PUT", body: formToPayload({ ...form, report_date: localDate() }) });
       await load();
       setForm(emptyReport(localDate()));
+      document.querySelector("main")?.scrollTo({ top: 0 }); // show "Today's report is in"
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
     } finally {
@@ -82,6 +83,8 @@ export default function ReportsPage() {
     await load();
   }
 
+  // Older reports stay folded away: on a phone, weeks of them make a very long page.
+  const [shown, setShown] = useState(5);
   const since = (days: number) => addDays(localDate(), -(days - 1));
   const sum = (from: string) => (reports ?? []).filter((r) => r.report_date >= from).reduce((s, r) => s + r.hours, 0);
 
@@ -90,14 +93,14 @@ export default function ReportsPage() {
       <PageHeader
         eyebrow="Daily report"
         title={<>Log your <em>day.</em></>}
-        subtitle="Hours worked, what you finished, and what you dropped. Your mentor reviews every report."
+        subtitle={<span className="hidden sm:inline">Hours worked, what you finished, and what you dropped. Your mentor reviews every report.</span>}
         actions={
-          <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
-            <div className="rounded-2xl bg-ink px-4 py-2.5 text-cream">
+          <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-max">
+            <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-ink px-4 py-2 whitespace-nowrap text-cream sm:block sm:py-2.5">
               <div className="text-[11px] text-cream/50 uppercase">7 days</div>
               <div className="text-lg font-bold text-lime">{sum(since(7)).toFixed(1)} h</div>
             </div>
-            <div className="card px-4 py-2.5">
+            <div className="flex items-baseline justify-between gap-3 rounded-2xl border border-line bg-paper px-4 py-2 whitespace-nowrap sm:block sm:py-2.5">
               <div className="text-[11px] text-muted uppercase">30 days</div>
               <div className="text-lg font-bold">{sum(since(30)).toFixed(1)} h</div>
             </div>
@@ -128,6 +131,7 @@ export default function ReportsPage() {
               setForm={setForm}
               onSubmit={submit}
               onReset={() => {
+                if (!confirm("Clear everything you typed in this report?")) return;
                 setForm(emptyReport(localDate()));
                 setMsg(null);
               }}
@@ -146,13 +150,18 @@ export default function ReportsPage() {
             <EmptyState icon={<ClipboardList size={22} />} title="No reports yet" text="Submit your first daily report to start your streak." />
           ) : (
             <div className="space-y-3">
-              {reports.map((r) => (
+              {reports.slice(0, shown).map((r) => (
                 <ReportCard
                   key={r.id}
                   report={r}
                   onDelete={isAdmin ? () => remove(r) : undefined}
                 />
               ))}
+              {reports.length > shown && (
+                <button type="button" className="btn-outline w-full" onClick={() => setShown((n) => n + 10)}>
+                  Show older reports ({reports.length - shown})
+                </button>
+              )}
             </div>
           )}
         </section>
