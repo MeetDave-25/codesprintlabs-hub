@@ -15,32 +15,37 @@ export function inviteEmail({ name = "", internship = "", whatsapp = "" }: { nam
   const role = internship ? `Your internship: ${internship}` : "";
   const subject = `Welcome to CodeSprint Labs${first ? `, ${first}` : ""}! Your onboarding steps`;
 
-  // Kept short: Windows drops email links over about 2000 characters.
-  const text = `Hi ${hi},
+  // Email links can't carry a design, so icons and lines give the plain text its layout.
+  // Kept short: Windows drops email links over about 2000 characters (an icon takes 12 or more).
+  const line = "━".repeat(12);
+  const text = `🚀 WELCOME TO CODESPRINT LABS
+${line}
 
-Welcome to CodeSprint Labs! We're happy to have you on the team.${role ? `\n${role}` : ""}
+Hi ${hi}, we're happy to have you on the team!${internship ? `\n🎓 ${internship}` : ""}
 
-Here is how to get started in our Intern Hub:
+Here is how to get started:
 
-STEP 1: SIGN IN
-${SITE.hub}/login
-Use your codesprintlabs.com email and password, or click "Team Hub" in the website menu.
+1️⃣ SIGN IN TO THE INTERN HUB
+👉 ${SITE.hub}/login
+Use your codesprintlabs.com email and password.
 
-STEP 2: DO YOUR TASKS
+2️⃣ DO YOUR TASKS
 Complete and submit them on codesprintlabs.com.
 
-STEP 3: SEND YOUR DAILY REPORT
-In the hub, add your completed tasks and hours every working day. You can't fill in a missed day or change a report after you send it.
+3️⃣ SEND YOUR DAILY REPORT
+Add your completed tasks and hours in the hub every working day. You can't fill in a missed day later.
 
-Start a focus sprint when you work, so your hours show as verified.
-
-Need help? Reply to this email.
+⏱ Start a focus sprint when you work, so your hours show as verified.
 ${whatsapp ? `
-JOIN OUR WHATSAPP GROUP
-${whatsapp}
-` : ""}
+${line}
+💬 JOIN OUR WHATSAPP GROUP
+👉 ${whatsapp}
+` : ""}${line}
+
+Need help? Just reply to this email.
+
 See you in the hub,
-The CodeSprint Labs team
+CodeSprint Labs team
 `;
 
   const step = (n: number, title: string, body: string) => `
