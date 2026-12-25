@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, CircleCheck, CircleDashed, CircleSlash, Clock, MessageCircle, OctagonAlert, Pencil, Send, Trash2 } from "lucide-react";
+import { ChevronDown, CircleCheck, CircleDashed, CircleSlash, Clock, MessageCircle, OctagonAlert, Send, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { Avatar } from "@/components/ui";
@@ -8,6 +8,7 @@ import { api } from "@/lib/api-client";
 import type { DailyReport, ReportComment } from "@/lib/types";
 import { cn, formatDate, formatTime } from "@/lib/utils";
 import { MOODS, moodEmoji } from "@/lib/gamify";
+import { fmtHours, type ReportFlag, selfHours, verifiedHours } from "@/lib/hours";
 
 function TaskList({ icon, title, items, strike }: { icon: React.ReactNode; title: string; items: string[]; strike?: boolean }) {
   if (!items.length) return null;
@@ -31,13 +32,14 @@ function TaskList({ icon, title, items, strike }: { icon: React.ReactNode; title
 export function ReportCard({
   report,
   showAuthor = false,
-  onEdit,
   onDelete,
+  flags = [],
 }: {
   report: DailyReport;
   showAuthor?: boolean;
-  onEdit?: () => void;
   onDelete?: () => void;
+  /** Things a mentor should look at (see lib/hours). */
+  flags?: ReportFlag[];
 }) {
   const { profileMap, live } = useHub();
   const author = profileMap.get(report.user_id);
@@ -92,6 +94,28 @@ export function ReportCard({
         </span>
       </header>
 
+      {/* Real hours: measured by the focus timer vs typed in. */}
+      <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-xs">
+        <span className="inline-flex items-center gap-1 rounded-full bg-lime/40 px-2.5 py-1 font-semibold text-ink" title="Measured by the focus timer">
+          <ShieldCheck size={13} /> {fmtHours(verifiedHours(report))} verified
+        </span>
+        {selfHours(report) > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 font-medium text-muted" title="Typed in, not measured">
+            {fmtHours(selfHours(report))} self-reported
+          </span>
+        )}
+        {flags.map((f) => (
+          <span key={f.id} className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 font-semibold text-red-700">
+            <TriangleAlert size={13} /> {f.label}
+          </span>
+        ))}
+      </div>
+      {selfHours(report) > 0 && report.extra_reason && (
+        <p className="px-5 pt-2 text-xs text-muted">
+          <b className="text-ink">Extra time:</b> {report.extra_reason}
+        </p>
+      )}
+
       {/* Columns follow the card's own width (container query), not the screen's. */}
       <div className="grid gap-4 p-5 @lg:grid-cols-2 @3xl:grid-cols-3">
         <TaskList icon={<CircleCheck size={14} className="text-green-600" />} title="Completed" items={report.completed} />
@@ -117,9 +141,6 @@ export function ReportCard({
           <ChevronDown size={15} className={cn("transition", open && "rotate-180")} />
         </button>
         <span className="flex-1" />
-        {onEdit && (
-          <button className="icon-btn" onClick={onEdit} aria-label="Edit report" title="Edit"><Pencil size={16} /></button>
-        )}
         {onDelete && (
           <button className="icon-btn text-red-600" onClick={onDelete} aria-label="Delete report" title="Delete"><Trash2 size={16} /></button>
         )}

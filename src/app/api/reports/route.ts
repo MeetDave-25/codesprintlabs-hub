@@ -1,5 +1,5 @@
 import { body, handle, HttpError, isDate, isStaff, requireApproved, str, strList, UUID_RE } from "@/lib/server/auth";
-import { REPORT_COLUMNS } from "@/lib/server/columns";
+import { reportColumns } from "@/lib/server/columns";
 import { db } from "@/lib/server/db";
 import { HUB_TZ } from "@/lib/server/sprints";
 import { notifyReport, safely } from "@/lib/server/push";
@@ -19,7 +19,7 @@ export const GET = handle(async (req: Request) => {
   if (!isStaff(me)) user = me.id;
 
   const rows = await db().query(
-    `select ${REPORT_COLUMNS},
+    `select ${reportColumns("r")},
             (select count(*)::int from report_comments rc where rc.report_id = r.id) as comment_count
      from daily_reports r
      where ($1::uuid is null or user_id = $1)
@@ -32,7 +32,7 @@ export const GET = handle(async (req: Request) => {
   return { reports: rows };
 });
 
-/** Create or update my report for a given day. */
+/** Submit my report for today. Once in, it is locked (only an admin can delete it). */
 export const PUT = handle(async (req: Request) => {
   const me = await requireApproved();
   const b = await body(req);
@@ -44,6 +44,7 @@ export const PUT = handle(async (req: Request) => {
   const removed = strList(b.removed, "Removed tasks");
   const blockers = str(b.blockers, "Blockers", { max: 2000 });
   const notes = str(b.notes, "Notes", { max: 2000 });
+  const extraReason = str(b.extra_reason, "Reason for extra hours", { max: 300 });
   const scale = (v: unknown, field: string) => {
     if (v == null || v === "") return null;
     const n = Number(v);
@@ -55,27 +56,34 @@ export const PUT = handle(async (req: Request) => {
   if (!completed.length && !inProgress.length && !removed.length && !notes) {
     throw new HttpError(400, "Add at least one task or a note");
   }
-  // No reports for future days, and no new ones far in the past (they'd fake streaks and XP).
-  // Reports that already exist can still be edited.
+  // A daily report is for today only (in the hub's time zone), and it locks once submitted:
+  // no back-filling missed days, no editing or re-submitting afterwards.
   const [when] = await db()`
-    select ${b.report_date}::date > (now() at time zone ${HUB_TZ})::date + 1 as future,
-           ${b.report_date}::date < (now() at time zone ${HUB_TZ})::date - 14 as old,
-           exists (select 1 from daily_reports where user_id = ${me.id} and report_date = ${b.report_date}::date) as existing`;
-  if (when.future) throw new HttpError(400, "You can't report a day that hasn't happened yet");
-  if (when.old && !when.existing) throw new HttpError(400, "Reports can be added for the last 14 days only");
+    select ${b.report_date}::date = (now() at time zone ${HUB_TZ})::date as today,
+           exists (select 1 from daily_reports where user_id = ${me.id} and report_date = ${b.report_date}::date) as existing,
+           (select coalesce(sum(minutes), 0)::int from sprints
+            where user_id = ${me.id} and ended_at is not null
+              and (started_at at time zone ${HUB_TZ})::date = ${b.report_date}::date) as tracked`;
+  if (!when.today) throw new HttpError(400, "Daily reports can only be submitted for today");
+  if (when.existing) throw new HttpError(409, "You've already submitted today's report. It can't be changed.");
+  // Hours beyond what the focus timer measured are self-reported: say what they were for.
+  // (15 minutes of slack, so rounding never asks for a reason.)
+  const selfReported = hours - (when.tracked as number) / 60;
+  if (selfReported > 0.25 && extraReason.length < 3) {
+    throw new HttpError(400, "Tell your mentor what the hours beyond your focus timer were for");
+  }
 
+  // "do nothing" closes the race where two submits arrive at once: only the first one lands.
   const rows = await db().query(
-    `insert into daily_reports (user_id, report_date, hours, completed, in_progress, removed, blockers, notes, mood, confidence)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-     on conflict (user_id, report_date) do update set
-       hours = excluded.hours, completed = excluded.completed, in_progress = excluded.in_progress,
-       removed = excluded.removed, blockers = excluded.blockers, notes = excluded.notes,
-       mood = excluded.mood, confidence = excluded.confidence
-     returning ${REPORT_COLUMNS}, (xmax = 0) as inserted`,
-    [me.id, b.report_date, Math.round(hours * 100) / 100, completed, inProgress, removed, blockers, notes, mood, confidence],
+    `insert into daily_reports (user_id, report_date, hours, completed, in_progress, removed, blockers, notes, mood, confidence, extra_reason)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     on conflict (user_id, report_date) do nothing
+     returning ${reportColumns()}`,
+    [me.id, b.report_date, Math.round(hours * 100) / 100, completed, inProgress, removed, blockers, notes, mood, confidence,
+      selfReported > 0.25 ? extraReason : ""],
   );
-  const { inserted, ...report } = rows[0];
-  // Only a brand-new report notifies mentors (not every edit of it).
-  if (inserted) after(safely(() => notifyReport(me, report as Parameters<typeof notifyReport>[1])));
+  if (!rows[0]) throw new HttpError(409, "You've already submitted today's report. It can't be changed.");
+  const report = rows[0];
+  after(safely(() => notifyReport(me, report as Parameters<typeof notifyReport>[1])));
   return { report };
 });

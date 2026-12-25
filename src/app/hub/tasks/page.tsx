@@ -1,18 +1,23 @@
 "use client";
 
-import { Plus, Search, X } from "lucide-react";
+import { Plus, Search, Square, Timer, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { COLUMNS } from "@/components/tasks/constants";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { TaskSheet } from "@/components/tasks/TaskSheet";
+import { clock, remaining, useSprint } from "@/components/sprint/Sprint";
 import { PageHeader, Sheet, Spinner, STATUS_META } from "@/components/ui";
 import { api, cached } from "@/lib/api-client";
 import type { Task, TaskStatus } from "@/lib/types";
 import { cn, localDate } from "@/lib/utils";
 
+/** Starting a task starts a focus timer this long (its minutes count toward the task). */
+const FOCUS_MINUTES = 50;
+
 export default function TasksPage() {
   const { me, isStaff, profileMap, live } = useHub();
+  const sprint = useSprint();
   const [tasks, setTasks] = useState<Task[] | null>(() => cached<{ tasks: Task[] }>("/api/tasks")?.tasks ?? null);
   const [filter, setFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
@@ -21,7 +26,7 @@ export default function TasksPage() {
   const [moving, setMoving] = useState<Task | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<TaskStatus | null>(null);
-  const [undo, setUndo] = useState<{ id: string; from: TaskStatus; to: TaskStatus; title: string } | null>(null);
+  const [undo, setUndo] = useState<{ id: string; from: TaskStatus; to: TaskStatus; title: string; note?: string } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
@@ -49,6 +54,27 @@ export default function TasksPage() {
       setUndo(null);
       alert((err as Error).message);
     }
+  }
+
+  /** Interns: time a task of their own with the focus timer (verified hours, time per task). */
+  const canFocus = (t: Task) => !isStaff && t.assignee_id === me.id && (t.status === "todo" || t.status === "in_progress");
+  const focusingOn = (t: Task) => sprint.mine?.task_id === t.id;
+
+  async function startFocus(t: Task) {
+    if (!canFocus(t) || focusingOn(t)) return;
+    const note = (text: string) => setUndo((u) => (u && u.id === t.id ? { ...u, note: text } : u));
+    if (sprint.mine) return note("Your focus timer is already running for something else");
+    try {
+      await sprint.start(FOCUS_MINUTES, t.title.slice(0, 120), t.id);
+      note(`⏱ ${FOCUS_MINUTES}-min focus timer started`);
+    } catch (err) {
+      note((err as Error).message);
+    }
+  }
+
+  function moveAndFocus(t: Task, status: TaskStatus) {
+    move(t.id, status, { toast: true });
+    if (status === "in_progress") startFocus({ ...t, status });
   }
 
   function onSaved(task: Task, deleted = false) {
@@ -89,8 +115,9 @@ export default function TasksPage() {
       onOpen={() => setEditing(t)}
       onDragStart={desktop ? () => setDragId(t.id) : undefined}
       onDragEnd={desktop ? () => setDragId(null) : undefined}
-      onMove={desktop ? undefined : (s) => move(t.id, s, { toast: true })}
+      onMove={desktop ? undefined : (s) => moveAndFocus(t, s)}
       onMore={desktop ? undefined : () => setMoving(t)}
+      focusLeft={focusingOn(t) && sprint.mine ? clock(remaining(sprint.mine, sprint.now)) : null}
     />
   );
 
@@ -192,7 +219,10 @@ export default function TasksPage() {
         </button>
         {undo && (
           <div className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mr-16 flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-cream shadow-xl" role="status">
-            <span className="min-w-0 flex-1 truncate">Moved to {STATUS_META[undo.to].label}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">Moved to {STATUS_META[undo.to].label}</span>
+              {undo.note && <span className="block truncate text-xs text-cream/70">{undo.note}</span>}
+            </span>
             <button
               className="shrink-0 font-semibold text-lime"
               onClick={() => {
@@ -251,7 +281,7 @@ export default function TasksPage() {
                 key={c.status}
                 disabled={c.status === moving.status}
                 onClick={() => {
-                  move(moving.id, c.status, { toast: true });
+                  moveAndFocus(moving, c.status);
                   setMoving(null);
                 }}
                 className={cn(
@@ -263,6 +293,20 @@ export default function TasksPage() {
               </button>
             ))}
           </div>
+          {focusingOn(moving) ? (
+            <button className="btn-outline mt-3 w-full" onClick={() => { sprint.stop().catch(() => {}); setMoving(null); }}>
+              <Square size={15} /> Stop focus timer
+            </button>
+          ) : canFocus(moving) && !sprint.mine ? (
+            <button className="btn-lime mt-3 w-full" onClick={() => {
+              const t = moving;
+              setMoving(null);
+              if (t.status === "todo") moveAndFocus(t, "in_progress");
+              else sprint.start(FOCUS_MINUTES, t.title.slice(0, 120), t.id).catch((err) => alert((err as Error).message));
+            }}>
+              <Timer size={15} /> Start {FOCUS_MINUTES}-min focus timer
+            </button>
+          ) : null}
           <button className="btn-outline mt-3 w-full" onClick={() => { setEditing(moving); setMoving(null); }}>Edit details</button>
         </Sheet>
       )}

@@ -93,7 +93,7 @@ function InternHome() {
               <p className="mt-1 text-sm text-muted">
                 {todayReport.hours} h · {todayReport.completed.length} completed · {todayReport.removed.length} removed
               </p>
-              <Link href="/hub/reports" className="btn-outline btn-sm mt-5">Edit report</Link>
+              <Link href="/hub/reports" className="btn-outline btn-sm mt-5">View reports</Link>
             </>
           ) : (
             <>

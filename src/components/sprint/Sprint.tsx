@@ -16,7 +16,8 @@ interface SprintState {
   tracked: { minutes: number; labels: string[]; count: number };
   /** Server clock, ticking every second while anyone is sprinting. */
   now: number;
-  start: (minutes: number, label: string) => Promise<void>;
+  /** With `taskId` the minutes also count toward that task (and finishing it stops the timer). */
+  start: (minutes: number, label: string, taskId?: string) => Promise<void>;
   stop: () => Promise<void>;
   openSheet: () => void;
 }
@@ -94,8 +95,8 @@ export function SprintProvider({ children }: { children: React.ReactNode }) {
   }, [mine, now, refresh]);
 
   const start = useCallback(
-    async (minutes: number, label: string) => {
-      const { sprint } = await api<{ sprint: Sprint }>("/api/sprints", { body: { minutes, label } });
+    async (minutes: number, label: string, taskId?: string) => {
+      const { sprint } = await api<{ sprint: Sprint }>("/api/sprints", { body: { minutes, label, task_id: taskId ?? null } });
       setFinished(null);
       setLive((prev) => [...prev.filter((s) => s.user_id !== me.id), sprint]);
       refresh().catch(() => {});

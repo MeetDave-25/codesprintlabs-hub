@@ -1,10 +1,10 @@
 "use client";
 
-import { ClipboardList } from "lucide-react";
+import { ClipboardList, Lock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { ReportCard } from "@/components/reports/ReportCard";
-import { emptyReport, formToPayload, ReportForm, reportToForm, type ReportFormState } from "@/components/reports/ReportForm";
+import { emptyReport, formToPayload, ReportForm, type ReportFormState } from "@/components/reports/ReportForm";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { useWork } from "@/components/work/useWork";
 import { api, cached } from "@/lib/api-client";
@@ -18,9 +18,8 @@ export default function ReportsPage() {
   const [tasks, setTasks] = useState<Task[]>(
     () => cached<{ tasks: Task[] }>("/api/tasks")?.tasks.filter((t) => t.assignee_id === me.id) ?? [],
   );
-  // Today's saved report fills the form, from the cache at once if we have it.
-  const [cachedToday] = useState(() => reports?.find((r) => r.report_date === localDate()));
-  const [form, setForm] = useState<ReportFormState>(() => (cachedToday ? reportToForm(cachedToday) : emptyReport(localDate())));
+  // Reports are for today only and lock once submitted, so the form is always a fresh one for today.
+  const [form, setForm] = useState<ReportFormState>(() => emptyReport(localDate()));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(async () => {
@@ -29,14 +28,9 @@ export default function ReportsPage() {
   }, [historyUrl]);
 
   useEffect(() => {
-    api<{ reports: DailyReport[] }>(historyUrl).then(({ reports: list }) => {
-      setReports(list);
-      const today = list.find((r) => r.report_date === localDate());
-      // Don't overwrite what the person may already be typing into the cached copy.
-      if (today && !cachedToday) setForm(reportToForm(today));
-    });
+    api<{ reports: DailyReport[] }>(historyUrl).then((r) => setReports(r.reports));
     api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
-  }, [historyUrl, me.id, cachedToday]);
+  }, [historyUrl, me.id]);
 
   // Live: keep history and my tasks fresh (without touching the form being edited).
   useEffect(() => {
@@ -57,21 +51,18 @@ export default function ReportsPage() {
       assignee_id: me.id, created_by: null, due_date: null, created_at: t.submittedAt!, updated_at: t.submittedAt!,
     }));
 
-  const existing = reports?.find((r) => r.report_date === form.report_date);
-
-  function pickDate(date: string) {
-    const r = reports?.find((x) => x.report_date === date);
-    setForm(r ? reportToForm(r) : emptyReport(date));
-    setMsg(null);
-  }
+  const today = localDate();
+  const submittedToday = reports?.find((r) => r.report_date === today);
 
   async function submit() {
+    if (!confirm("Submit today's report? Once it's in, it can't be changed.")) return;
     setSaving(true);
     setMsg(null);
     try {
-      await api("/api/reports", { method: "PUT", body: formToPayload(form) });
+      // Always today (the page may have been left open past midnight).
+      await api("/api/reports", { method: "PUT", body: formToPayload({ ...form, report_date: localDate() }) });
       await load();
-      setMsg({ ok: true, text: existing ? "Report updated." : "Report submitted — it's been posted to #daily-reports." });
+      setForm(emptyReport(localDate()));
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
     } finally {
@@ -83,7 +74,6 @@ export default function ReportsPage() {
     if (!confirm(`Delete your report for ${formatDate(r.report_date)}?`)) return;
     await api(`/api/reports/${r.id}`, { method: "DELETE" });
     await load();
-    if (r.report_date === form.report_date) setForm(emptyReport(form.report_date));
   }
 
   const since = (days: number) => addDays(localDate(), -(days - 1));
@@ -111,17 +101,35 @@ export default function ReportsPage() {
 
       <div className="grid gap-6 px-4 pb-8 sm:px-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="xl:sticky xl:top-4 xl:self-start">
-          <ReportForm
-            form={form}
-            setForm={setForm}
-            onDateChange={pickDate}
-            onSubmit={submit}
-            onReset={() => pickDate(form.report_date)}
-            saving={saving}
-            isUpdate={!!existing}
-            message={msg}
-            tasks={[...fromWebsite, ...tasks]}
-          />
+          {reports === null ? (
+            <Spinner />
+          ) : submittedToday ? (
+            <div className="card space-y-3 p-5 sm:p-6">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-lime"><Lock size={20} /></span>
+                <div>
+                  <h2 className="font-bold">Today&apos;s report is in</h2>
+                  <p className="text-sm text-muted">
+                    Submitted and locked: {submittedToday.hours} h · {submittedToday.completed.length} completed. Your mentor can see it in #daily-reports.
+                  </p>
+                </div>
+              </div>
+              <p className="hint">Reports can&apos;t be changed after they&apos;re sent. Your next report opens tomorrow.</p>
+            </div>
+          ) : (
+            <ReportForm
+              form={form}
+              setForm={setForm}
+              onSubmit={submit}
+              onReset={() => {
+                setForm(emptyReport(localDate()));
+                setMsg(null);
+              }}
+              saving={saving}
+              message={msg}
+              tasks={[...fromWebsite, ...tasks]}
+            />
+          )}
         </div>
 
         <section>
@@ -136,11 +144,7 @@ export default function ReportsPage() {
                 <ReportCard
                   key={r.id}
                   report={r}
-                  onEdit={() => {
-                    pickDate(r.report_date);
-                    document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  onDelete={r.user_id === me.id || isAdmin ? () => remove(r) : undefined}
+                  onDelete={isAdmin ? () => remove(r) : undefined}
                 />
               ))}
             </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Mail, OctagonAlert, Users } from "lucide-react";
+import { Download, Mail, OctagonAlert, TriangleAlert, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
@@ -9,6 +9,7 @@ import { PulseHeatmap } from "@/components/reports/Pulse";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { Avatar, EmptyState, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { api, cached } from "@/lib/api-client";
+import { reportFlags, selfHours, verifiedHours } from "@/lib/hours";
 import { inviteMailto, isLive, type Person } from "@/lib/people";
 import type { DailyReport, Profile } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
@@ -32,8 +33,10 @@ interface InternRow {
   blockers: number;
   completed: number;
   removed: number;
-  /** Focus-sprint hours in the period (to compare with reported hours). */
+  /** Hours measured by the focus timer (each report capped at what was measured that day). */
   tracked: number;
+  /** Reports with something a mentor should look at. */
+  flagged: number;
 }
 
 function csvCell(v: string | number) {
@@ -55,7 +58,6 @@ export default function DashboardPage() {
   const [pulse, setPulse] = useState<DailyReport[]>(
     () => cached<{ reports: DailyReport[] }>(`/api/reports?from=${pulseFrom}&to=${today}`)?.reports ?? [],
   );
-  const [tracked, setTracked] = useState<Map<string, number>>(new Map());
 
   // Moods for the pulse heatmap (always the last 2 weeks, whatever range is picked).
   useEffect(() => {
@@ -67,23 +69,6 @@ export default function DashboardPage() {
     };
   }, [pulseFrom, today, isStaff, live.reports]);
 
-  // Focus time per intern in the range.
-  useEffect(() => {
-    if (!isStaff) return;
-    let cancelled = false;
-    api<{ days: { user_id: string; minutes: number }[] }>(`/api/sprints/stats?from=${from}&to=${today}`)
-      .then((r) => {
-        if (cancelled) return;
-        const m = new Map<string, number>();
-        r.days.forEach((d) => m.set(d.user_id, (m.get(d.user_id) ?? 0) + d.minutes / 60));
-        setTracked(m);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [from, today, isStaff, live.sprints]);
-
   useEffect(() => {
     if (!isStaff) return;
     let cancelled = false;
@@ -91,12 +76,13 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [from, today, isStaff, live.reports]);
+  }, [from, today, isStaff, live.reports, live.sprints]); // sprints change verified hours
 
   if (!isStaff) return <div className="p-8 text-sm text-muted">This page is for mentors and admins.</div>;
   if (!reports) return <Spinner />;
 
   const interns = profiles.filter((p) => p.status === "approved" && p.role === "intern");
+  const flagsOf = new Map(reports.map((r) => [r.id, reportFlags(r, reports)]));
   const rows: InternRow[] = interns
     .map((p) => {
       const mine = reports.filter((r) => r.user_id === p.id);
@@ -111,7 +97,8 @@ export default function DashboardPage() {
         blockers: mine.filter((r) => r.blockers).length,
         completed: mine.reduce((s, r) => s + r.completed.length, 0),
         removed: mine.reduce((s, r) => s + r.removed.length, 0),
-        tracked: tracked.get(p.id) ?? 0,
+        tracked: mine.reduce((s, r) => s + verifiedHours(r), 0),
+        flagged: mine.filter((r) => flagsOf.get(r.id)?.length).length,
       };
     })
     .sort((a, b) => Number(a.today) - Number(b.today) || b.hours - a.hours);
@@ -121,22 +108,26 @@ export default function DashboardPage() {
     .map((p) => ({
       profile: { id: p.key, full_name: p.name, email: p.email, role: "intern", status: "pending",
         title: p.enrollments.filter(isLive).map((e) => e.internship).join(", "), avatar_color: "#2a2a2a", created_at: "" },
-      notJoined: p, count: 0, hours: 0, avg: 0, last: null, today: false, blockers: 0, completed: 0, removed: 0, tracked: 0,
+      notJoined: p, count: 0, hours: 0, avg: 0, last: null, today: false, blockers: 0, completed: 0, removed: 0, tracked: 0, flagged: 0,
     }));
   const allRows = [...rows, ...notJoined];
   const internCount = allRows.length;
 
   const submittedToday = rows.filter((r) => r.today).length;
   const totalHours = reports.reduce((s, r) => s + r.hours, 0);
+  const totalVerified = reports.reduce((s, r) => s + verifiedHours(r), 0);
+  const flaggedReports = reports.filter((r) => flagsOf.get(r.id)?.length);
   const blockerCount = reports.filter((r) => r.blockers).length;
   const openIntern = (r: InternRow) => !r.notJoined && router.push(`/hub/interns/${r.profile.id}`);
   const hubUrl = typeof window === "undefined" ? "" : window.location.origin;
 
   function exportCsv() {
-    const header = ["Date", "Name", "Email", "Hours", "Mood", "Confidence", "Completed", "In progress", "Removed", "Blockers", "Notes"];
+    const header = ["Date", "Name", "Email", "Hours", "Verified hours", "Self-reported hours", "Reason for extra hours", "Flags",
+      "Mood", "Confidence", "Completed", "In progress", "Removed", "Blockers", "Notes"];
     const lines = (reports ?? []).map((r) => {
       const p = profileMap.get(r.user_id);
-      return [r.report_date, p?.full_name ?? "", p?.email ?? "", r.hours, r.mood ?? "", r.confidence ?? "", r.completed.join("; "),
+      return [r.report_date, p?.full_name ?? "", p?.email ?? "", r.hours, Math.round(verifiedHours(r) * 100) / 100,
+        Math.round(selfHours(r) * 100) / 100, r.extra_reason ?? "", (flagsOf.get(r.id) ?? []).map((f) => f.label).join("; "), r.mood ?? "", r.confidence ?? "", r.completed.join("; "),
         r.in_progress.join("; "), r.removed.join("; "), r.blockers, r.notes].map(csvCell).join(",");
     });
     const blob = new Blob([[header.join(","), ...lines].join("\n")], { type: "text/csv" });
@@ -191,7 +182,8 @@ export default function DashboardPage() {
             </div>
           </div>
           <Stat label="Interns" value={internCount} sub={notJoined.length ? `${notJoined.length} not joined the hub yet` : `${interns.length} in the hub`} alert={notJoined.length > 0} />
-          <Stat label="Hours logged" value={totalHours.toFixed(1)} sub={`${reports.length} reports`} />
+          <Stat label="Verified hours" value={totalVerified.toFixed(1)}
+            sub={`of ${totalHours.toFixed(1)} reported · ${reports.length} reports`} alert={totalHours > 0 && totalVerified / totalHours < 0.5} />
           <div className="col-span-2 lg:col-span-1"><Stat label="With blockers" value={blockerCount} alert={blockerCount > 0} /></div>
         </div>
 
@@ -213,11 +205,12 @@ export default function DashboardPage() {
                       <span className="flex items-center gap-1.5 font-semibold">
                         <span className="truncate">{r.profile.full_name}</span>
                         {r.blockers > 0 && <OctagonAlert size={15} className="shrink-0 text-orange-500" />}
+                        {r.flagged > 0 && <TriangleAlert size={15} className="shrink-0 text-red-600" aria-label={`${r.flagged} flagged reports`} />}
                       </span>
                       <span className="block truncate text-sm text-muted">
                         {r.notJoined
                           ? r.profile.title || r.profile.email
-                          : `${r.hours.toFixed(1)} h${r.tracked ? ` (${r.tracked.toFixed(1)} tracked)` : ""} · ${r.count} reports · ${r.completed} done`}
+                          : `${r.tracked.toFixed(1)} of ${r.hours.toFixed(1)} h verified · ${r.count} reports · ${r.completed} done`}
                       </span>
                     </span>
                     {r.notJoined ? invite(r) : status(r)}
@@ -233,8 +226,9 @@ export default function DashboardPage() {
                       <th className="px-5 py-3 font-semibold">Intern</th>
                       <th className="px-4 py-3 font-semibold">Today</th>
                       <th className="px-4 py-3 text-right font-semibold">Reports</th>
-                      <th className="px-4 py-3 text-right font-semibold">Hours</th>
-                      <th className="px-4 py-3 text-right font-semibold" title="Hours tracked with focus sprints">Tracked</th>
+                      <th className="px-4 py-3 text-right font-semibold">Reported</th>
+                      <th className="px-4 py-3 text-right font-semibold" title="Measured by the focus timer">Verified</th>
+                      <th className="px-4 py-3 text-right font-semibold" title="Reports with something to look at">Flags</th>
                       <th className="px-4 py-3 text-right font-semibold">Avg / day</th>
                       <th className="px-4 py-3 text-right font-semibold">Done</th>
                       <th className="px-4 py-3 text-right font-semibold">Removed</th>
@@ -259,17 +253,20 @@ export default function DashboardPage() {
                         </td>
                         <td className="px-4 py-3">{status(r)}</td>
                         {r.notJoined ? (
-                          <td colSpan={7} className="px-5 py-3 text-right">{invite(r)}</td>
+                          <td colSpan={8} className="px-5 py-3 text-right">{invite(r)}</td>
                         ) : (
                           <>
                             <td className="px-4 py-3 text-right">{r.count}</td>
                             <td className="px-4 py-3 text-right font-semibold">{r.hours.toFixed(1)}</td>
-                            <td className="px-4 py-3 text-right" title={r.tracked ? `${Math.round((r.tracked / Math.max(r.hours, 0.01)) * 100)}% of reported hours tracked` : "No sprints"}>
+                            <td className="px-4 py-3 text-right" title={r.hours ? `${Math.round((r.tracked / Math.max(r.hours, 0.01)) * 100)}% of reported hours measured` : ""}>
                               {r.tracked ? (
-                                <span className={cn("font-medium", r.hours > 0 && r.tracked / r.hours < 0.5 ? "text-muted" : "text-ink")}>{r.tracked.toFixed(1)}</span>
+                                <span className={cn("font-medium", r.hours > 0 && r.tracked / r.hours < 0.5 ? "text-red-600" : "text-ink")}>{r.tracked.toFixed(1)}</span>
                               ) : (
                                 <span className="text-faint">—</span>
                               )}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              {r.flagged ? <span className="font-semibold text-red-600">{r.flagged}</span> : <span className="text-faint">—</span>}
                             </td>
                             <td className="px-4 py-3 text-right">{r.avg.toFixed(1)}</td>
                             <td className="px-4 py-3 text-right">{r.completed}</td>
@@ -286,13 +283,22 @@ export default function DashboardPage() {
           )}
         </section>
 
+        {flaggedReports.length > 0 && (
+          <section>
+            <h2 className="eyebrow mb-3 text-red-700">Needs a look ({flaggedReports.length})</h2>
+            <div className="grid gap-3 xl:grid-cols-2">
+              {flaggedReports.map((r) => <ReportCard key={r.id} report={r} showAuthor flags={flagsOf.get(r.id)} />)}
+            </div>
+          </section>
+        )}
+
         <section>
           <h2 className="eyebrow mb-3">All reports ({reports.length})</h2>
           {reports.length === 0 ? (
             <p className="rounded-3xl border border-dashed border-line-strong py-12 text-center text-sm text-muted">No reports in this period.</p>
           ) : (
             <div className="grid gap-3 xl:grid-cols-2">
-              {reports.map((r) => <ReportCard key={r.id} report={r} showAuthor />)}
+              {reports.map((r) => <ReportCard key={r.id} report={r} showAuthor flags={flagsOf.get(r.id)} />)}
             </div>
           )}
         </section>

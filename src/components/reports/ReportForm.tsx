@@ -6,8 +6,8 @@ import { useHub } from "@/components/hub/HubContext";
 import { minutesLabel } from "@/components/sprint/Sprint";
 import { api } from "@/lib/api-client";
 import { CONFIDENCE, MOODS } from "@/lib/gamify";
-import type { DailyReport, Task } from "@/lib/types";
-import { cn, localDate, toList } from "@/lib/utils";
+import type { Task } from "@/lib/types";
+import { cn, formatDate, toList } from "@/lib/utils";
 import { Alert } from "@/components/ui";
 
 export interface ReportFormState {
@@ -20,6 +20,7 @@ export interface ReportFormState {
   notes: string;
   mood: number | null;
   confidence: number | null;
+  extra_reason: string;
 }
 
 export const emptyReport = (date: string): ReportFormState => ({
@@ -32,18 +33,7 @@ export const emptyReport = (date: string): ReportFormState => ({
   notes: "",
   mood: null,
   confidence: null,
-});
-
-export const reportToForm = (r: DailyReport): ReportFormState => ({
-  report_date: r.report_date,
-  hours: String(r.hours),
-  completed: r.completed.join("\n"),
-  in_progress: r.in_progress.join("\n"),
-  removed: r.removed.join("\n"),
-  blockers: r.blockers,
-  notes: r.notes,
-  mood: r.mood ?? null,
-  confidence: r.confidence ?? null,
+  extra_reason: "",
 });
 
 export const formToPayload = (f: ReportFormState) => ({
@@ -56,6 +46,7 @@ export const formToPayload = (f: ReportFormState) => ({
   notes: f.notes,
   mood: f.mood,
   confidence: f.confidence,
+  extra_reason: f.extra_reason,
 });
 
 type ListKey = "completed" | "in_progress" | "removed";
@@ -69,21 +60,17 @@ const OPTIONAL: { key: OptionalKey; label: string }[] = [
 export function ReportForm({
   form,
   setForm,
-  onDateChange,
   onSubmit,
   onReset,
   saving,
-  isUpdate,
   message,
   tasks,
 }: {
   form: ReportFormState;
   setForm: React.Dispatch<React.SetStateAction<ReportFormState>>;
-  onDateChange: (date: string) => void;
   onSubmit: () => void;
   onReset: () => void;
   saving: boolean;
-  isUpdate: boolean;
   message: { ok: boolean; text: string } | null;
   tasks: Task[];
 }) {
@@ -108,13 +95,22 @@ export function ReportForm({
   useEffect(() => {
     let cancelled = false;
     api<{ tracked: { minutes: number; labels: string[] } }>(`/api/sprints?date=${form.report_date}`)
-      .then((r) => !cancelled && setTracked(r.tracked))
+      .then((r) => {
+        if (cancelled) return;
+        setTracked(r.tracked);
+        // A new report starts from the measured time (whole quarter hours, never more than measured).
+        const measured = Math.floor(r.tracked.minutes / 15) / 4;
+        if (measured > 0) setForm((f) => (f.hours === "" ? { ...f, hours: String(measured) } : f));
+      })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [form.report_date, live.sprints]);
-  const trackedHours = tracked ? Math.round((tracked.minutes / 60) * 4) / 4 : 0;
+  }, [form.report_date, live.sprints, setForm]);
+  const trackedHours = tracked ? Math.floor(tracked.minutes / 15) / 4 : 0;
+  // Hours beyond the focus timer are self-reported and need a reason (15 min of slack).
+  const extra = tracked ? Math.max(0, hours - tracked.minutes / 60) : 0;
+  const needsReason = extra > 0.25;
 
   return (
     <form
@@ -127,9 +123,10 @@ export function ReportForm({
       {/* Date + hours */}
       <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
         <div>
-          <label className="label" htmlFor="date">Date</label>
-          <input id="date" type="date" className="input sm:w-44" value={form.report_date} max={localDate()}
-            onChange={(e) => e.target.value && onDateChange(e.target.value)} />
+          <span className="label">Date</span>
+          <div className="input flex h-12 items-center whitespace-nowrap" aria-label="Report date">
+            Today · {formatDate(form.report_date)}
+          </div>
         </div>
         <div>
           <label className="label" htmlFor="hours">Hours worked</label>
@@ -155,16 +152,35 @@ export function ReportForm({
         ))}
       </div>
 
-      {tracked && tracked.minutes > 0 && (
-        <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-cream-2/60 px-4 py-3 text-sm">
-          <Timer size={16} className="shrink-0" />
-          <span className="flex-1">
-            Tracked <b>{minutesLabel(tracked.minutes)}</b> of focus sprints this day
-          </span>
-          {trackedHours > 0 && hours !== trackedHours && (
-            <button type="button" className="btn-lime btn-sm" onClick={() => setHours(trackedHours)}>
-              Use {trackedHours} h
-            </button>
+      {tracked && (
+        <div className="-mt-2 space-y-3 rounded-2xl border border-line bg-cream-2/60 px-4 py-3 text-sm">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Timer size={16} className="shrink-0" />
+            <span className="min-w-0 flex-1">
+              {tracked.minutes > 0 ? (
+                <>
+                  <b>{minutesLabel(tracked.minutes)}</b> measured by the focus timer: <b className="text-ink">verified</b>
+                </>
+              ) : (
+                <>No focus timer this day. Start one while you work so your hours count as <b>verified</b>.</>
+              )}
+            </span>
+            {trackedHours > 0 && hours !== trackedHours && (
+              <button type="button" className="btn-lime btn-sm" onClick={() => setHours(trackedHours)}>
+                Use {trackedHours} h
+              </button>
+            )}
+          </div>
+          {needsReason && (
+            <div>
+              <label className="label" htmlFor="extra_reason">
+                {Math.round(extra * 4) / 4 || 0.25} h self-reported: what was it for?
+              </label>
+              <textarea id="extra_reason" rows={2} maxLength={300} required className="input"
+                value={form.extra_reason} onChange={set("extra_reason")}
+                placeholder="e.g. 1 h call with my mentor, research away from the laptop" />
+              <p className="hint">Your mentor sees verified and self-reported hours separately.</p>
+            </div>
           )}
         </div>
       )}
@@ -201,7 +217,6 @@ export function ReportForm({
         </div>
       </div>
 
-      {isUpdate && <Alert tone="warn">You already submitted a report for this day — saving will update it.</Alert>}
 
       {(chips.length > 0 || !!tracked?.labels.length) && (
         <div>
@@ -256,13 +271,15 @@ export function ReportForm({
         </div>
       )}
 
+      <p className="hint -mt-2">Reports lock once submitted: check everything before you send it.</p>
+
       {message && <Alert tone={message.ok ? "ok" : "error"}>{message.text}</Alert>}
 
       {/* On phones the save button stays in reach above the tab bar while you scroll. */}
       <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 -mx-5 flex gap-2 border-t border-line bg-paper/95 px-5 py-3 backdrop-blur sm:static sm:mx-0 sm:justify-end sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none lg:bottom-0">
         <button type="button" className="btn-outline" onClick={onReset}>Reset</button>
         <button className="btn-primary flex-1 sm:min-w-44 sm:flex-none" disabled={saving}>
-          {saving ? "Saving…" : isUpdate ? "Update report" : "Submit report"}
+          {saving ? "Submitting…" : "Submit report"}
         </button>
       </div>
     </form>

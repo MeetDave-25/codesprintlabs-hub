@@ -87,7 +87,11 @@ export async function loadGame(me: Profile) {
      select u.id as user_id, u.role,
             coalesce(xp.xp, 0) as xp, coalesce(xp.week_xp, 0) as week_xp, coalesce(xp.last_week_xp, 0) as last_week_xp,
             (select count(*)::int from daily_reports r where r.user_id = u.id) as reports,
-            (select coalesce(sum(hours), 0)::float8 from daily_reports r where r.user_id = u.id) as hours,
+            -- Verified hours: what each report claimed, capped at what focus sprints measured that day.
+            (select coalesce(sum(least(r.hours, coalesce(d.m, 0) / 60.0)), 0)::float8 from daily_reports r
+             left join (select (started_at at time zone $1)::date as day, sum(minutes) as m from sprints
+                        where user_id = u.id and ended_at is not null group by 1) d on d.day = r.report_date
+             where r.user_id = u.id) as hours,
             (select coalesce(array_agg(report_date::text order by report_date), '{}') from daily_reports r where r.user_id = u.id) as dates,
             (select count(*)::int from tasks k where k.assignee_id = u.id and k.status = 'done') as tasks_done,
             coalesce(f.focus_minutes, 0) as focus_minutes, coalesce(f.best_focus_day, 0) as best_focus_day,

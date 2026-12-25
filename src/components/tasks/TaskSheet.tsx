@@ -1,6 +1,7 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Square, Timer, Trash2 } from "lucide-react";
+import { clock, remaining, useSprint } from "@/components/sprint/Sprint";
 import { useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { Alert, Sheet, STATUS_META } from "@/components/ui";
@@ -20,6 +21,25 @@ export function TaskSheet({ task, onClose, onSaved }: { task: Task | null; onClo
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const canDelete = !!task && (isStaff || task.created_by === me.id);
+  const sprint = useSprint();
+  const focusing = !!task && sprint.mine?.task_id === task.id;
+  const canFocus = !!task && !isStaff && task.assignee_id === me.id && (task.status === "todo" || task.status === "in_progress");
+
+  /** Time this task with the focus timer (a "to do" task moves to In progress). */
+  async function focus() {
+    if (!task) return;
+    setError(null);
+    try {
+      let current = task;
+      if (task.status === "todo") {
+        current = (await api<{ task: Task }>(`/api/tasks/${task.id}`, { method: "PATCH", body: { status: "in_progress" } })).task;
+      }
+      await sprint.start(50, task.title.slice(0, 120), task.id);
+      onSaved(current);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -99,6 +119,20 @@ export function TaskSheet({ task, onClose, onSaved }: { task: Task | null; onClo
             </div>
           )}
         </div>
+
+        {focusing && sprint.mine ? (
+          <div className="flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-cream">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-lime" />
+            <span className="flex-1">Focusing on this task · <b className="tabular-nums text-lime">{clock(remaining(sprint.mine, sprint.now))}</b> left</span>
+            <button type="button" className="btn-sm btn rounded-full border border-white/20" onClick={() => sprint.stop().catch(() => {})}>
+              <Square size={14} /> Stop
+            </button>
+          </div>
+        ) : canFocus && !sprint.mine ? (
+          <button type="button" className="btn-lime w-full" onClick={focus}>
+            <Timer size={16} /> Start 50-min focus timer
+          </button>
+        ) : null}
 
         {error && <Alert tone="error">{error}</Alert>}
 

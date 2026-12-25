@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarDays, Check, MoreHorizontal, Play, RotateCcw } from "lucide-react";
+import { CalendarDays, Check, MoreHorizontal, Play, RotateCcw, Timer } from "lucide-react";
+import { minutesLabel } from "@/components/sprint/Sprint";
 import { Avatar, PriorityBadge } from "@/components/ui";
 import type { Profile, Task, TaskStatus } from "@/lib/types";
 import { cn, formatDate, localDate } from "@/lib/utils";
@@ -22,6 +23,7 @@ export function TaskCard({
   onDragEnd,
   onMove,
   onMore,
+  focusLeft,
 }: {
   task: Task;
   assignee?: Profile;
@@ -32,6 +34,8 @@ export function TaskCard({
   /** Phone layout: show a quick-action row under the card. */
   onMove?: (status: TaskStatus) => void;
   onMore?: () => void;
+  /** "23:10" while my focus timer runs for this task. */
+  focusLeft?: string | null;
 }) {
   const overdue = t.due_date && t.due_date < localDate() && t.status !== "done" && t.status !== "removed";
   const next = NEXT_STEP[t.status];
@@ -52,6 +56,20 @@ export function TaskCard({
           <span className="shrink-0"><PriorityBadge priority={t.priority} /></span>
         </div>
         {t.description && <p className="mt-1.5 line-clamp-2 text-sm break-words text-muted">{t.description}</p>}
+        {(focusLeft || (t.tracked_minutes ?? 0) > 0) && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5 text-xs">
+            {focusLeft && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2.5 py-1 font-semibold text-lime tabular-nums">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-lime" /> Focusing · {focusLeft} left
+              </span>
+            )}
+            {(t.tracked_minutes ?? 0) > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-cream-2 px-2.5 py-1 font-medium text-muted" title="Focus timer time on this task">
+                <Timer size={12} /> {minutesLabel(t.tracked_minutes ?? 0)}
+              </span>
+            )}
+          </div>
+        )}
         {(t.due_date || assignee) && (
           <div className="mt-3 flex items-center justify-between gap-2 text-xs">
             <span className={cn("inline-flex items-center gap-1", overdue ? "font-semibold text-red-600" : "text-muted")}>

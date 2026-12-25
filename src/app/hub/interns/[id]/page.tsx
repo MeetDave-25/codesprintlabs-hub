@@ -13,6 +13,7 @@ import { useGame, useKudos } from "@/components/team/useGame";
 import { Avatar, PriorityBadge, Segmented, Spinner, STATUS_META } from "@/components/ui";
 import { api, cached } from "@/lib/api-client";
 import { ACCESS_META, ENROLLMENT_STATUS, isLive } from "@/lib/people";
+import { reportFlags, verifiedHours } from "@/lib/hours";
 import type { DailyReport, Task } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
 
@@ -84,7 +85,7 @@ export default function InternPage() {
   const range = Array.from({ length: days }, (_, i) => addDays(today, i - days + 1));
   const byDate = new Map(reports.map((r) => [r.report_date, r.hours]));
   const maxH = Math.max(8, ...reports.map((r) => r.hours), ...tracked.values());
-  const trackedTotal = [...tracked.values()].reduce((s, h) => s + h, 0);
+  const verified = reports.reduce((s, r) => s + verifiedHours(r), 0);
   const player = game?.players.find((p) => p.user_id === id);
   const access = person ? ACCESS_META[person.access] : null;
 
@@ -128,9 +129,10 @@ export default function InternPage() {
 
       {/* Numbers */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        <Stat label="Hours" value={hours.toFixed(1)} />
+        <Stat label="Reported hours" value={hours.toFixed(1)} />
         <Stat label="Days reported" value={`${dates.size}`} sub={`of ${days}`} />
-        <Stat label="Tracked" value={trackedTotal.toFixed(1)} sub={hours ? `${Math.round((trackedTotal / hours) * 100)}% of reported` : "focus hours"} />
+        <Stat label="Verified" value={verified.toFixed(1)} sub={hours ? `${Math.round((verified / hours) * 100)}% measured by timer` : "focus timer hours"}
+          alert={hours > 0 && verified / hours < 0.5} />
         <Stat label="Streak" value={`${streak(dates, today)}`} sub="days in a row" />
         <Stat label="Open tasks" value={`${open.length}`} sub={`${tasks.filter((t) => t.status === "done").length} done`} />
         <Stat label="Blockers" value={`${blockers.length}`} alert={blockers.length > 0} />
@@ -192,7 +194,7 @@ export default function InternPage() {
           {reports.length === 0 ? (
             <p className="rounded-3xl border border-dashed border-line-strong py-12 text-center text-sm text-muted">No reports in this period.</p>
           ) : (
-            reports.map((r) => <ReportCard key={r.id} report={r} />)
+            reports.map((r) => <ReportCard key={r.id} report={r} flags={reportFlags(r, reports)} />)
           )}
         </section>
 

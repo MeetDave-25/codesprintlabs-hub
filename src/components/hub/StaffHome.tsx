@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowUpRight, Hash, HeartHandshake, Heart, OctagonAlert } from "lucide-react";
+import { ArrowUpRight, Hash, HeartHandshake, Heart, OctagonAlert, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { roughStreaks } from "@/components/reports/Pulse";
+import { reportFlags } from "@/lib/hours";
 import { SprintingNow } from "@/components/sprint/Sprint";
 import { GiveKudosSheet, KudosCard } from "@/components/team/Kudos";
 import { Leaderboard } from "@/components/team/Progress";
@@ -47,6 +48,8 @@ export function StaffHome() {
   const missing = interns.filter((p) => !reported.has(p.id));
   const blockers = todays.filter((r) => r.blockers);
   const rough = roughStreaks(reports, interns);
+  // Today's reports with hours that don't add up (see lib/hours).
+  const flagged = todays.map((r) => ({ r, flags: reportFlags(r, reports) })).filter((x) => x.flags.length);
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const popular = channels.filter((c) => !c.is_dm).slice(0, 4);
@@ -95,8 +98,8 @@ export function StaffHome() {
         {/* Needs attention */}
         <section className="card p-6">
           <p className="eyebrow">Needs your attention</p>
-          {blockers.length === 0 && rough.length === 0 ? (
-            <p className="mt-3 text-[15px] text-muted">No blockers or rough streaks today. 👌</p>
+          {blockers.length === 0 && rough.length === 0 && flagged.length === 0 ? (
+            <p className="mt-3 text-[15px] text-muted">No blockers, rough streaks or odd hours today. 👌</p>
           ) : (
             <ul className="mt-3 space-y-2">
               {blockers.map((r) => {
@@ -113,6 +116,17 @@ export function StaffHome() {
                   </li>
                 );
               })}
+              {flagged.map(({ r, flags }) => (
+                <li key={`f-${r.id}`}>
+                  <Link href={`/hub/interns/${r.user_id}`} className="flex items-start gap-2.5 rounded-2xl bg-red-50 p-3 text-sm hover:bg-red-100">
+                    <TriangleAlert size={16} className="mt-0.5 shrink-0 text-red-600" />
+                    <span className="min-w-0">
+                      <b>{profileMap.get(r.user_id)?.full_name ?? "Someone"}</b>:{" "}
+                      <span className="text-muted">{flags.map((f) => f.label).join(" · ")}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
               {rough.map((p) => (
                 <li key={p.id}>
                   <Link href={`/hub/interns/${p.id}`} className="flex items-start gap-2.5 rounded-2xl bg-amber-50 p-3 text-sm hover:bg-amber-100">

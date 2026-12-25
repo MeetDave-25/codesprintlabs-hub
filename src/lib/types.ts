@@ -60,6 +60,10 @@ export interface DailyReport {
   /** Team Pulse, 1–5 (optional). */
   mood?: number | null;
   confidence?: number | null;
+  /** Why hours went beyond what focus sprints measured (required when they do). */
+  extra_reason?: string;
+  /** Focus-sprint minutes measured on that day. */
+  tracked_minutes?: number;
   created_at: string;
   updated_at: string;
   comment_count?: number;
@@ -84,6 +88,8 @@ export interface Task {
   due_date: string | null;
   created_at: string;
   updated_at: string;
+  /** Focus-sprint minutes spent on this task (finished sprints). */
+  tracked_minutes?: number;
 }
 
 export interface Sprint {
@@ -94,6 +100,7 @@ export interface Sprint {
   started_at: string;
   ended_at: string | null;
   minutes: number | null;
+  task_id?: string | null;
 }
 
 export interface Kudos {

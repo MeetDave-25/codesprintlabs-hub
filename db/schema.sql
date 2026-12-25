@@ -328,3 +328,13 @@ create table if not exists rate_events (
   at      timestamptz not null default now()
 );
 create index if not exists rate_events_lookup_idx on rate_events (user_id, kind, at desc);
+
+-- ---------- Real hours ---------------------------------------------------------------
+-- Hours above what focus sprints measured are "self-reported" and need a short reason.
+alter table daily_reports add column if not exists extra_reason text not null default '';
+do $$ begin
+  alter table daily_reports add constraint daily_reports_extra_reason_len check (char_length(extra_reason) <= 300);
+exception when duplicate_object then null; end $$;
+-- A sprint can be for a task: time per task, and finishing the task stops its timer.
+alter table sprints add column if not exists task_id uuid references tasks (id) on delete set null;
+create index if not exists sprints_task_idx on sprints (task_id) where task_id is not null;
