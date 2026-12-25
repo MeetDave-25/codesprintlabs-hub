@@ -66,11 +66,11 @@ export const PUT = handle(async (req: Request) => {
               and (started_at at time zone ${HUB_TZ})::date = ${b.report_date}::date) as tracked`;
   if (!when.today) throw new HttpError(400, "Daily reports can only be submitted for today");
   if (when.existing) throw new HttpError(409, "You've already submitted today's report. It can't be changed.");
-  // Hours beyond what the focus timer measured are self-reported: say what they were for.
+  // Hours without the focus timer count too: they just need a short note on what they were for.
   // (15 minutes of slack, so rounding never asks for a reason.)
   const selfReported = hours - (when.tracked as number) / 60;
   if (selfReported > 0.25 && extraReason.length < 3) {
-    throw new HttpError(400, "Tell your mentor what the hours beyond your focus timer were for");
+    throw new HttpError(400, "Add a few words on what you worked on without the focus timer");
   }
 
   // "do nothing" closes the race where two submits arrive at once: only the first one lands.

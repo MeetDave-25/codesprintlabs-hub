@@ -70,7 +70,7 @@ export const BADGES: { id: string; emoji: string; name: string; hint: string; ea
   { id: "first-report", emoji: "📝", name: "First report", hint: "Submit your first daily report", earned: (s) => s.reports >= 1 },
   { id: "streak-7", emoji: "🔥", name: "On fire", hint: "Report 7 days in a row", earned: (s) => s.best_streak >= 7 },
   { id: "streak-30", emoji: "☄️", name: "Unstoppable", hint: "Report 30 days in a row", earned: (s) => s.best_streak >= 30 },
-  { id: "hours-100", emoji: "⏳", name: "Century", hint: "100 verified hours (measured by focus sprints)", earned: (s) => s.hours >= 100 },
+  { id: "hours-100", emoji: "⏳", name: "Century", hint: "100 hours reported", earned: (s) => s.hours >= 100 },
   { id: "tasks-10", emoji: "✅", name: "Closer", hint: "Finish 10 tasks", earned: (s) => s.tasks_done >= 10 },
   { id: "deep-focus", emoji: "🧘", name: "Deep focus", hint: "4 hours of sprints in one day", earned: (s) => s.best_focus_day >= 240 },
   { id: "sprinter", emoji: "⚡", name: "Sprinter", hint: "Finish 25 focus sprints", earned: (s) => s.sprints >= 25 },

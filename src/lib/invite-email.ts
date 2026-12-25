@@ -26,7 +26,7 @@ We share announcements and reminders there.
 - Then report them in the hub. Open Daily report, list the tasks you completed on the website, add your hours and press Submit.
 - Report the same day. You can't fill in a missed day or change a report after you send it, so check it first.
 
-Tip: start the focus timer in the hub when you begin working. It measures your hours for you, and your mentor sees them as verified.
+Tip: start the focus timer in the hub when you begin working. It counts your hours for you. If you forget it, just enter your hours yourself.
 
 Can't sign in? Reset your password at ${SITE.login}, or reply to this email and we'll help.
 
@@ -79,7 +79,7 @@ ${whatsapp ? `
         <p style="margin:0;"><b>Report the same day.</b> You can't fill in a missed day or change a report after you send it, so check it first.</p>
       </td></tr></table>
 
-    <p style="margin:28px 0 0;">Tip: start the focus timer in the hub when you begin working. It measures your hours for you, and your mentor sees them as verified.</p>
+    <p style="margin:28px 0 0;">Tip: start the focus timer in the hub when you begin working. It counts your hours for you. If you forget it, just enter your hours yourself.</p>
     <p style="margin:16px 0 0;">Can't sign in? Reset your password on <a href="${SITE.login}" style="color:#050505;font-weight:bold;">codesprintlabs.com</a>, or reply to this email and we'll help.</p>
     <p style="margin:24px 0 0;">See you in the hub,<br><b>The CodeSprint Labs team</b></p>
   </td></tr>

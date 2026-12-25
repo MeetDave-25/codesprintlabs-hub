@@ -56,7 +56,7 @@ export default function TasksPage() {
     }
   }
 
-  /** Interns: time a task of their own with the focus timer (verified hours, time per task). */
+  /** Interns: time a task of their own with the focus timer (optional: shows time per task). */
   const canFocus = (t: Task) => !isStaff && t.assignee_id === me.id && (t.status === "todo" || t.status === "in_progress");
   const focusingOn = (t: Task) => sprint.mine?.task_id === t.id;
 

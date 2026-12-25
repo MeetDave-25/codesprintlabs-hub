@@ -1,12 +1,10 @@
 import type { DailyReport } from "./types";
 
 /**
- * Real hours. A report's hours are "verified" up to what focus sprints measured that day;
- * anything above is "self-reported" (and needs a reason when saved).
+ * Timer hours. The focus timer is a helper, not a judge: people forget it or work without it,
+ * so all reported hours count. Hours above what it measured just need a short note when saved.
  */
 export const SLACK_HOURS = 0.25;
-/** When hours started being checked against the focus timer. */
-export const VERIFIED_SINCE = "2026-12-24";
 
 export const trackedHours = (r: Pick<DailyReport, "tracked_minutes">) => (r.tracked_minutes ?? 0) / 60;
 export const verifiedHours = (r: DailyReport) => Math.min(r.hours, trackedHours(r));
@@ -18,26 +16,19 @@ export const selfHours = (r: DailyReport) => {
 export const fmtHours = (h: number) => `${Math.round(h * 10) / 10} h`;
 
 export interface ReportFlag {
-  id: "gap" | "no-output" | "same-hours" | "late" | "long-day";
+  id: "no-output" | "same-hours" | "long-day";
   label: string;
 }
 
 /**
  * Things a mentor should look at, for one report. `history` is that person's other
  * reports (any order), used for patterns like the same hours every day.
+ * Not using the focus timer is never a flag.
  */
 export function reportFlags(r: DailyReport, history: DailyReport[] = []): ReportFlag[] {
   const flags: ReportFlag[] = [];
-  const tracked = trackedHours(r);
-  const extra = selfHours(r);
-  // Timer-based checks only for reports saved since verified hours started (older ones had no timer rule).
-  const timerEra = r.updated_at >= VERIFIED_SINCE;
-  if (timerEra && extra >= 2) flags.push({ id: "gap", label: `${fmtHours(r.hours)} reported, ${fmtHours(tracked)} measured` });
   if (r.hours >= 6 && r.completed.length === 0) flags.push({ id: "no-output", label: `${fmtHours(r.hours)} with nothing completed` });
   if (r.hours > 12) flags.push({ id: "long-day", label: "Over 12 hours in a day" });
-
-  const sent = new Date(r.created_at);
-  if (timerEra && sent.getHours() >= 23 && tracked === 0 && r.hours >= 3) flags.push({ id: "late", label: "Sent late at night with no timer used" });
 
   // The same number of hours 5 reports in a row (this one and the 4 before it) looks copy-pasted.
   const before = history

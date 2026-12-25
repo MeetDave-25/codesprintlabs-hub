@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, CircleCheck, CircleDashed, CircleSlash, Clock, MessageCircle, OctagonAlert, Send, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronDown, CircleCheck, CircleDashed, CircleSlash, Clock, MessageCircle, OctagonAlert, Send, Timer, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { Avatar } from "@/components/ui";
@@ -94,14 +94,11 @@ export function ReportCard({
         </span>
       </header>
 
-      {/* Real hours: measured by the focus timer vs typed in. */}
-      <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-xs">
-        <span className="inline-flex items-center gap-1 rounded-full bg-lime/40 px-2.5 py-1 font-semibold text-ink" title="Measured by the focus timer">
-          <ShieldCheck size={13} /> {fmtHours(verifiedHours(report))} verified
-        </span>
-        {selfHours(report) > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-line-strong px-2.5 py-1 font-medium text-muted" title="Typed in, not measured">
-            {fmtHours(selfHours(report))} self-reported
+      {/* Timer time is a plus when there is some; no timer is nothing to point out. */}
+      <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-xs empty:hidden">
+        {verifiedHours(report) > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-lime/40 px-2.5 py-1 font-semibold text-ink">
+            <Timer size={13} /> {fmtHours(verifiedHours(report))} on the focus timer
           </span>
         )}
         {flags.map((f) => (
@@ -112,7 +109,7 @@ export function ReportCard({
       </div>
       {selfHours(report) > 0 && report.extra_reason && (
         <p className="px-5 pt-2 text-xs text-muted">
-          <b className="text-ink">Extra time:</b> {report.extra_reason}
+          <b className="text-ink">Without the timer:</b> {report.extra_reason}
         </p>
       )}
 

@@ -108,7 +108,7 @@ export function ReportForm({
     };
   }, [form.report_date, live.sprints, setForm]);
   const trackedHours = tracked ? Math.floor(tracked.minutes / 15) / 4 : 0;
-  // Hours beyond the focus timer are self-reported and need a reason (15 min of slack).
+  // Hours without the focus timer count too; they just need a short note (15 min of slack).
   const extra = tracked ? Math.max(0, hours - tracked.minutes / 60) : 0;
   const needsReason = extra > 0.25;
 
@@ -159,13 +159,13 @@ export function ReportForm({
             <span className="min-w-0 flex-1">
               {tracked.minutes > 0 ? (
                 <>
-                  <b>{minutesLabel(tracked.minutes)}</b> measured by the focus timer: <b className="text-ink">verified</b>
+                  <b>{minutesLabel(tracked.minutes)}</b> on the focus timer. Worked without it too? Add those hours above.
                 </>
               ) : (
-                <>No focus timer this day. Start one while you work so your hours count as <b>verified</b>.</>
+                <>Didn&apos;t use the focus timer? That&apos;s fine, just enter the hours you worked. They all count.</>
               )}
             </span>
-            {trackedHours > 0 && hours !== trackedHours && (
+            {trackedHours > 0 && hours < trackedHours && (
               <button type="button" className="btn-lime btn-sm" onClick={() => setHours(trackedHours)}>
                 Use {trackedHours} h
               </button>
@@ -174,12 +174,12 @@ export function ReportForm({
           {needsReason && (
             <div>
               <label className="label" htmlFor="extra_reason">
-                {Math.round(extra * 4) / 4 || 0.25} h self-reported: what was it for?
+                {Math.round(extra * 4) / 4 || 0.25} h without the timer: what did you work on?
               </label>
               <textarea id="extra_reason" rows={2} maxLength={300} required className="input"
                 value={form.extra_reason} onChange={set("extra_reason")}
-                placeholder="e.g. 1 h call with my mentor, research away from the laptop" />
-              <p className="hint">Your mentor sees verified and self-reported hours separately.</p>
+                placeholder="e.g. Worked on the login page during my break" />
+              <p className="hint">A few words is enough. Your mentor sees this note.</p>
             </div>
           )}
         </div>

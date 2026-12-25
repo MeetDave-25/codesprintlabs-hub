@@ -78,7 +78,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [from, today, isStaff, live.reports, live.sprints]); // sprints change verified hours
+  }, [from, today, isStaff, live.reports, live.sprints]); // sprints change timer hours
 
   if (!isStaff) return <div className="p-8 text-sm text-muted">This page is for mentors and admins.</div>;
   if (!reports) return <Spinner />;
@@ -117,13 +117,13 @@ export default function DashboardPage() {
 
   const submittedToday = rows.filter((r) => r.today).length;
   const totalHours = reports.reduce((s, r) => s + r.hours, 0);
-  const totalVerified = reports.reduce((s, r) => s + verifiedHours(r), 0);
+  const totalTimer = reports.reduce((s, r) => s + verifiedHours(r), 0);
   const flaggedReports = reports.filter((r) => flagsOf.get(r.id)?.length);
   const blockerCount = reports.filter((r) => r.blockers).length;
   const openIntern = (r: InternRow) => !r.notJoined && router.push(`/hub/interns/${r.profile.id}`);
 
   function exportCsv() {
-    const header = ["Date", "Name", "Email", "Hours", "Verified hours", "Self-reported hours", "Reason for extra hours", "Flags",
+    const header = ["Date", "Name", "Email", "Hours", "Hours on timer", "Hours without timer", "Note for hours without timer", "Flags",
       "Mood", "Confidence", "Completed", "In progress", "Removed", "Blockers", "Notes"];
     const lines = (reports ?? []).map((r) => {
       const p = profileMap.get(r.user_id);
@@ -184,8 +184,8 @@ export default function DashboardPage() {
             </div>
           </div>
           <Stat label="Interns" value={internCount} sub={notJoined.length ? `${notJoined.length} not joined the hub yet` : `${interns.length} in the hub`} alert={notJoined.length > 0} />
-          <Stat label="Verified hours" value={totalVerified.toFixed(1)}
-            sub={`of ${totalHours.toFixed(1)} reported · ${reports.length} reports`} alert={totalHours > 0 && totalVerified / totalHours < 0.5} />
+          <Stat label="Hours worked" value={totalHours.toFixed(1)}
+            sub={`${reports.length} reports · ${totalTimer.toFixed(1)} h on the timer`} />
           <div className="col-span-2 lg:col-span-1"><Stat label="With blockers" value={blockerCount} alert={blockerCount > 0} /></div>
         </div>
 
@@ -212,7 +212,7 @@ export default function DashboardPage() {
                       <span className="block truncate text-sm text-muted">
                         {r.notJoined
                           ? r.profile.title || r.profile.email
-                          : `${r.tracked.toFixed(1)} of ${r.hours.toFixed(1)} h verified · ${r.count} reports · ${r.completed} done`}
+                          : `${r.hours.toFixed(1)} h · ${r.count} reports · ${r.completed} done`}
                       </span>
                     </span>
                     {r.notJoined ? invite(r) : status(r)}
@@ -228,8 +228,8 @@ export default function DashboardPage() {
                       <th className="px-5 py-3 font-semibold">Intern</th>
                       <th className="px-4 py-3 font-semibold">Today</th>
                       <th className="px-4 py-3 text-right font-semibold">Reports</th>
-                      <th className="px-4 py-3 text-right font-semibold">Reported</th>
-                      <th className="px-4 py-3 text-right font-semibold" title="Measured by the focus timer">Verified</th>
+                      <th className="px-4 py-3 text-right font-semibold">Hours</th>
+                      <th className="px-4 py-3 text-right font-semibold" title="Measured by the focus timer">On timer</th>
                       <th className="px-4 py-3 text-right font-semibold" title="Reports with something to look at">Flags</th>
                       <th className="px-4 py-3 text-right font-semibold">Avg / day</th>
                       <th className="px-4 py-3 text-right font-semibold">Done</th>
@@ -260,9 +260,9 @@ export default function DashboardPage() {
                           <>
                             <td className="px-4 py-3 text-right">{r.count}</td>
                             <td className="px-4 py-3 text-right font-semibold">{r.hours.toFixed(1)}</td>
-                            <td className="px-4 py-3 text-right" title={r.hours ? `${Math.round((r.tracked / Math.max(r.hours, 0.01)) * 100)}% of reported hours measured` : ""}>
+                            <td className="px-4 py-3 text-right">
                               {r.tracked ? (
-                                <span className={cn("font-medium", r.hours > 0 && r.tracked / r.hours < 0.5 ? "text-red-600" : "text-ink")}>{r.tracked.toFixed(1)}</span>
+                                r.tracked.toFixed(1)
                               ) : (
                                 <span className="text-faint">—</span>
                               )}

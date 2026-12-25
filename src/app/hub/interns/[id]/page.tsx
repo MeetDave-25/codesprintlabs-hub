@@ -85,7 +85,7 @@ export default function InternPage() {
   const range = Array.from({ length: days }, (_, i) => addDays(today, i - days + 1));
   const byDate = new Map(reports.map((r) => [r.report_date, r.hours]));
   const maxH = Math.max(8, ...reports.map((r) => r.hours), ...tracked.values());
-  const verified = reports.reduce((s, r) => s + verifiedHours(r), 0);
+  const onTimer = reports.reduce((s, r) => s + verifiedHours(r), 0);
   const player = game?.players.find((p) => p.user_id === id);
   const access = person ? ACCESS_META[person.access] : null;
 
@@ -131,8 +131,7 @@ export default function InternPage() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         <Stat label="Reported hours" value={hours.toFixed(1)} />
         <Stat label="Days reported" value={`${dates.size}`} sub={`of ${days}`} />
-        <Stat label="Verified" value={verified.toFixed(1)} sub={hours ? `${Math.round((verified / hours) * 100)}% measured by timer` : "focus timer hours"}
-          alert={hours > 0 && verified / hours < 0.5} />
+        <Stat label="On timer" value={onTimer.toFixed(1)} sub="focus timer hours" />
         <Stat label="Streak" value={`${streak(dates, today)}`} sub="days in a row" />
         <Stat label="Open tasks" value={`${open.length}`} sub={`${tasks.filter((t) => t.status === "done").length} done`} />
         <Stat label="Blockers" value={`${blockers.length}`} alert={blockers.length > 0} />
