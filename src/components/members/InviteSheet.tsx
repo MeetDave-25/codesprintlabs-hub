@@ -3,26 +3,15 @@
 import { Copy, Mail } from "lucide-react";
 import { useState } from "react";
 import { Alert, Segmented, Sheet } from "@/components/ui";
-import { inviteEmail } from "@/lib/invite-email";
+import { buildInvite, copyDesigned, openGmail, saveLink, savedLink, WHATSAPP } from "@/lib/invite";
 import { isLive, type Person } from "@/lib/people";
 import { cn } from "@/lib/utils";
 
 type Show = "not_joined" | "all";
-const LINK_KEY = "hub-whatsapp-link";
-const WHATSAPP = "https://chat.whatsapp.com/";
-
-function savedLink() {
-  try {
-    return localStorage.getItem(LINK_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
 
 /**
  * The invite email, ready to copy and send from your own mailbox. The hub sends nothing itself.
  * With `person` it's addressed to them; otherwise you pick a group to put in Bcc.
- * The WhatsApp link is typed in and kept in this browser: the code is public, so it can't live there.
  */
 export function InviteSheet({ person, people = [], onClose }: { person?: Person; people?: Person[]; onClose: () => void }) {
   const [link, setLink] = useState(savedLink);
@@ -32,22 +21,18 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
 
   const whatsapp = link.trim();
   const badLink = !!whatsapp && !whatsapp.startsWith(WHATSAPP);
-  const { subject, text, html } = inviteEmail(person?.name ?? "", badLink ? "" : whatsapp);
+  const mail = buildInvite(person, link);
+  const { subject, html } = mail;
 
   const approved = people.filter((p) => p.email && p.enrollments.some(isLive) && (p.access === "not_joined" || p.access === "using"));
   const waiting = approved.filter((p) => p.access === "not_joined");
   const list = show === "all" ? approved : waiting;
   const chosen = person ? [person] : list.filter((p) => !skipped.has(p.key));
   const emails = chosen.map((p) => p.email);
-  const gmail = `https://mail.google.com/mail/?view=cm&fs=1&${person ? "to" : "bcc"}=${encodeURIComponent(emails.join(","))}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
 
   function changeLink(v: string) {
     setLink(v);
-    try {
-      localStorage.setItem(LINK_KEY, v.trim());
-    } catch {
-      // private browsing: it just isn't remembered
-    }
+    saveLink(v);
   }
 
   function toggle(key: string) {
@@ -66,23 +51,21 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
     setSkipped(next);
   }
 
-  async function copy(done: string, plain: string, rich?: string) {
+  async function copy(done: string, write: () => Promise<void>) {
     try {
-      if (rich) {
-        // Rich copy keeps the design and buttons when pasted into an email.
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            "text/html": new Blob([rich], { type: "text/html" }),
-            "text/plain": new Blob([plain], { type: "text/plain" }),
-          }),
-        ]);
-      } else {
-        await navigator.clipboard.writeText(plain);
-      }
+      await write();
       setMsg({ ok: true, text: done });
     } catch {
       setMsg({ ok: false, text: "Your browser blocked copying. Use Open in Gmail instead." });
     }
+  }
+  const copyText = (done: string, value: string) => copy(done, () => navigator.clipboard.writeText(value));
+
+  async function gmail() {
+    const opened = await openGmail(emails, mail, person ? "to" : "bcc");
+    setMsg(opened
+      ? { ok: true, text: "Gmail opened. To use the design: click in the message, press Ctrl+A, then Ctrl+V." }
+      : { ok: false, text: "Your browser blocked the Gmail tab. Allow pop-ups for this site and try again." });
   }
 
   const step = "eyebrow mb-2";
@@ -139,7 +122,7 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
             </div>
           )}
           <button className="btn-outline btn-sm mt-3 min-h-11" disabled={!emails.length}
-            onClick={() => copy(person ? "Address copied." : `${emails.length} addresses copied. Paste them in Bcc.`, emails.join(", "))}>
+            onClick={() => copyText(person ? "Address copied." : `${emails.length} addresses copied. Paste them in Bcc.`, emails.join(", "))}>
             <Copy size={15} /> {person ? "Copy address" : `Copy ${emails.length} addresses`}
           </button>
         </div>
@@ -149,7 +132,7 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
           <div className="overflow-hidden rounded-3xl border border-line">
             <div className="flex items-center gap-2 border-b border-line py-1.5 pr-2 pl-4 text-sm">
               <span className="min-w-0 flex-1"><span className="text-muted">Subject:</span> {subject}</span>
-              <button className="icon-btn shrink-0" aria-label="Copy subject" title="Copy subject" onClick={() => copy("Subject copied.", subject)}>
+              <button className="icon-btn shrink-0" aria-label="Copy subject" title="Copy subject" onClick={() => copyText("Subject copied.", subject)}>
                 <Copy size={16} />
               </button>
             </div>
@@ -160,14 +143,12 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
         <div className="sticky -bottom-5 -mx-1 -mb-5 space-y-2 bg-paper px-1 pt-3 pb-5 sm:-bottom-6 sm:-mb-6 sm:pb-6">
           {msg && <Alert tone={msg.ok ? "ok" : "error"}>{msg.text}</Alert>}
           <div className="flex flex-col gap-2 sm:flex-row">
-            <button className="btn-primary flex-1" onClick={() => copy("Email copied. Paste it into a new email.", text, html)}>
-              <Copy size={16} /> Copy email
+            <button className="btn-primary flex-1" onClick={gmail} disabled={!emails.length}><Mail size={16} /> Open in Gmail</button>
+            <button className="btn-outline flex-1" onClick={() => copy("Email copied. Paste it into a new email.", () => copyDesigned(mail))}>
+              <Copy size={16} /> Copy designed email
             </button>
-            {emails.length > 0 && (
-              <a href={gmail} target="_blank" rel="noreferrer" className="btn-outline flex-1"><Mail size={16} /> Open in Gmail</a>
-            )}
           </div>
-          <p className="hint text-center">Copy email keeps the design. Open in Gmail fills everything in as plain text.</p>
+          <p className="hint text-center">Gmail opens with the text filled in. The design is copied too, so you can paste it over the text.</p>
         </div>
       </div>
     </Sheet>

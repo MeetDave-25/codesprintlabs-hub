@@ -11,6 +11,7 @@ import { InviteSheet } from "@/components/members/InviteSheet";
 import { Avatar, EmptyState, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { api, cached } from "@/lib/api-client";
 import { reportFlags, selfHours, verifiedHours } from "@/lib/hours";
+import { INVITE_HINT, invitePerson } from "@/lib/invite";
 import { isLive, type Person } from "@/lib/people";
 import type { DailyReport, Profile } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
@@ -34,7 +35,7 @@ interface InternRow {
   blockers: number;
   completed: number;
   removed: number;
-  /** Hours measured by the focus timer (each report capped at what was measured that day). */
+  /** Verified hours (see lib/hours). */
   tracked: number;
   /** Reports with something a mentor should look at. */
   flagged: number;
@@ -78,7 +79,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [from, today, isStaff, live.reports, live.sprints]); // sprints change timer hours
+  }, [from, today, isStaff, live.reports, live.sprints]); // sprints change verified hours
 
   if (!isStaff) return <div className="p-8 text-sm text-muted">This page is for mentors and admins.</div>;
   if (!reports) return <Spinner />;
@@ -117,13 +118,13 @@ export default function DashboardPage() {
 
   const submittedToday = rows.filter((r) => r.today).length;
   const totalHours = reports.reduce((s, r) => s + r.hours, 0);
-  const totalTimer = reports.reduce((s, r) => s + verifiedHours(r), 0);
+  const totalVerified = reports.reduce((s, r) => s + verifiedHours(r), 0);
   const flaggedReports = reports.filter((r) => flagsOf.get(r.id)?.length);
   const blockerCount = reports.filter((r) => r.blockers).length;
   const openIntern = (r: InternRow) => !r.notJoined && router.push(`/hub/interns/${r.profile.id}`);
 
   function exportCsv() {
-    const header = ["Date", "Name", "Email", "Hours", "Hours on timer", "Hours without timer", "Note for hours without timer", "Flags",
+    const header = ["Date", "Name", "Email", "Hours", "Verified hours", "Hours without a sprint", "Note for hours without a sprint", "Flags",
       "Mood", "Confidence", "Completed", "In progress", "Removed", "Blockers", "Notes"];
     const lines = (reports ?? []).map((r) => {
       const p = profileMap.get(r.user_id);
@@ -149,7 +150,7 @@ export default function DashboardPage() {
     );
   const invite = (r: InternRow) =>
     r.notJoined && (
-      <button onClick={(e) => { e.stopPropagation(); setInviting(r.notJoined!); }} className="btn-outline btn-sm whitespace-nowrap">
+      <button onClick={(e) => { e.stopPropagation(); const p = r.notJoined!; invitePerson(p, () => setInviting(p)); }} className="btn-outline btn-sm whitespace-nowrap" title={INVITE_HINT}>
         <Mail size={14} /> Invite
       </button>
     );
@@ -185,7 +186,7 @@ export default function DashboardPage() {
           </div>
           <Stat label="Interns" value={internCount} sub={notJoined.length ? `${notJoined.length} not joined the hub yet` : `${interns.length} in the hub`} alert={notJoined.length > 0} />
           <Stat label="Hours worked" value={totalHours.toFixed(1)}
-            sub={`${reports.length} reports · ${totalTimer.toFixed(1)} h on the timer`} />
+            sub={`${reports.length} reports · ${totalVerified.toFixed(1)} h verified`} />
           <div className="col-span-2 lg:col-span-1"><Stat label="With blockers" value={blockerCount} alert={blockerCount > 0} /></div>
         </div>
 
@@ -229,7 +230,7 @@ export default function DashboardPage() {
                       <th className="px-4 py-3 font-semibold">Today</th>
                       <th className="px-4 py-3 text-right font-semibold">Reports</th>
                       <th className="px-4 py-3 text-right font-semibold">Hours</th>
-                      <th className="px-4 py-3 text-right font-semibold" title="Measured by the focus timer">On timer</th>
+                      <th className="px-4 py-3 text-right font-semibold" title="Measured by focus sprints (reports before 26 Dec 2026 count in full)">Verified</th>
                       <th className="px-4 py-3 text-right font-semibold" title="Reports with something to look at">Flags</th>
                       <th className="px-4 py-3 text-right font-semibold">Avg / day</th>
                       <th className="px-4 py-3 text-right font-semibold">Done</th>

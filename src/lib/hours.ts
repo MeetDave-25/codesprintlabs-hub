@@ -1,15 +1,18 @@
 import type { DailyReport } from "./types";
 
 /**
- * Timer hours. The focus timer is a helper, not a judge: people forget it or work without it,
- * so all reported hours count. Hours above what it measured just need a short note when saved.
+ * Verified hours. From SPRINTS_FROM on, a report's hours are verified up to what focus sprints
+ * measured that day. Reports before that day are verified in full.
+ * All reported hours still count in totals; working without a sprint is never a warning.
  */
+export const SPRINTS_FROM = "2026-12-26"; // report date
 export const SLACK_HOURS = 0.25;
 
 export const trackedHours = (r: Pick<DailyReport, "tracked_minutes">) => (r.tracked_minutes ?? 0) / 60;
-export const verifiedHours = (r: DailyReport) => Math.min(r.hours, trackedHours(r));
+export const verifiedHours = (r: DailyReport) =>
+  r.report_date < SPRINTS_FROM ? r.hours : Math.min(r.hours, trackedHours(r));
 export const selfHours = (r: DailyReport) => {
-  const extra = r.hours - trackedHours(r);
+  const extra = r.hours - verifiedHours(r);
   return extra > SLACK_HOURS ? extra : 0;
 };
 

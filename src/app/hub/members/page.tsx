@@ -8,6 +8,7 @@ import { PersonSheet } from "@/components/members/PersonSheet";
 import { usePeople } from "@/components/hub/usePeople";
 import { Avatar, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { ACCESS_META, ENROLLMENT_STATUS, isLive, type Access, type Person } from "@/lib/people";
+import { INVITE_HINT, invitePerson } from "@/lib/invite";
 import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -118,7 +119,7 @@ export default function MembersPage() {
         {/* People */}
         <div className="card divide-y divide-line overflow-hidden">
           {list.map((p) => (
-            <PersonRow key={p.key} person={p} isMe={p.profile?.id === me.id} onInvite={() => setInviting(p)} onOpen={() => setOpenKey(p.key)} />
+            <PersonRow key={p.key} person={p} isMe={p.profile?.id === me.id} onInvite={() => invitePerson(p, () => setInviting(p))} onOpen={() => setOpenKey(p.key)} />
           ))}
           {list.length === 0 && <p className="px-4 py-12 text-center text-sm text-muted">Nobody matches these filters.</p>}
         </div>
@@ -178,7 +179,7 @@ function PersonRow({ person: p, isMe, onInvite, onOpen }: { person: Person; isMe
       </div>
       <div className="hidden shrink-0 items-center gap-2 sm:flex">
         {p.access === "not_joined" && (
-          <button onClick={(e) => { e.stopPropagation(); onInvite(); }} onKeyDown={(e) => e.stopPropagation()} className="btn-outline btn-sm">
+          <button onClick={(e) => { e.stopPropagation(); onInvite(); }} onKeyDown={(e) => e.stopPropagation()} className="btn-outline btn-sm" title={INVITE_HINT}>
             <Mail size={14} /> Invite
           </button>
         )}

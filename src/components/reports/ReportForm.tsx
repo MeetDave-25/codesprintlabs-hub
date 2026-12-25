@@ -159,10 +159,10 @@ export function ReportForm({
             <span className="min-w-0 flex-1">
               {tracked.minutes > 0 ? (
                 <>
-                  <b>{minutesLabel(tracked.minutes)}</b> on the focus timer. Worked without it too? Add those hours above.
+                  <b>{minutesLabel(tracked.minutes)}</b> from focus sprints: <b className="text-ink">verified</b>. Worked without one too? Add those hours above.
                 </>
               ) : (
-                <>Didn&apos;t use the focus timer? That&apos;s fine, just enter the hours you worked. They all count.</>
+                <>No focus sprint today? Enter the hours you worked, they still count. Only sprint time shows as <b>verified</b>.</>
               )}
             </span>
             {trackedHours > 0 && hours < trackedHours && (
@@ -174,7 +174,7 @@ export function ReportForm({
           {needsReason && (
             <div>
               <label className="label" htmlFor="extra_reason">
-                {Math.round(extra * 4) / 4 || 0.25} h without the timer: what did you work on?
+                {Math.round(extra * 4) / 4 || 0.25} h without a sprint: what did you work on?
               </label>
               <textarea id="extra_reason" rows={2} maxLength={300} required className="input"
                 value={form.extra_reason} onChange={set("extra_reason")}

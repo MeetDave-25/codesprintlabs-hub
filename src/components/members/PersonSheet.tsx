@@ -8,6 +8,7 @@ import { useHub } from "@/components/hub/HubContext";
 import { InviteSheet } from "@/components/members/InviteSheet";
 import { Alert, Avatar, RoleBadge, Sheet } from "@/components/ui";
 import { api } from "@/lib/api-client";
+import { INVITE_HINT, invitePerson } from "@/lib/invite";
 import { ACCESS_META, ENROLLMENT_STATUS, type Person } from "@/lib/people";
 import type { Profile, Role } from "@/lib/types";
 import { cn, formatDate, localDate } from "@/lib/utils";
@@ -74,7 +75,7 @@ export function PersonSheet({ person: p, onClose }: { person: Person; onClose: (
             </button>
           )}
           {p.access === "not_joined" && (
-            <button onClick={() => setInviting(true)} className="btn-lime btn-sm"><Mail size={15} /> Invite to the hub</button>
+            <button onClick={() => invitePerson(p, () => setInviting(true))} className="btn-lime btn-sm" title={INVITE_HINT}><Mail size={15} /> Invite to the hub</button>
           )}
         </div>
       </div>
