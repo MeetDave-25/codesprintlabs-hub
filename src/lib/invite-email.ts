@@ -6,7 +6,7 @@ const esc = (s: string) =>
 const HUB = SITE.hub.replace("https://", "");
 
 /**
- * The onboarding email. `text` is what Gmail can be opened with; `html` is the designed version
+ * The onboarding email. `text` is what the email app is opened with; `html` is the designed version
  * (inline styles and tables, because email apps need both). Without a name it greets a group.
  */
 export function inviteEmail({ name = "", internship = "", whatsapp = "" }: { name?: string; internship?: string; whatsapp?: string }) {
@@ -15,32 +15,28 @@ export function inviteEmail({ name = "", internship = "", whatsapp = "" }: { nam
   const role = internship ? `Your internship: ${internship}` : "";
   const subject = `Welcome to CodeSprint Labs${first ? `, ${first}` : ""}! Your onboarding steps`;
 
+  // Kept short: Windows drops email links over about 2000 characters.
   const text = `Hi ${hi},
 
 Welcome to CodeSprint Labs! We're happy to have you on the team.${role ? `\n${role}` : ""}
 
-You'll do your internship work with us in the Intern Hub. It's where you send your daily report, see your tasks, chat with the team and get feedback from your mentor. Here is how to get started.
+Here is how to get started in our Intern Hub:
 
-STEP 1: SIGN IN TO THE HUB
+STEP 1: SIGN IN
 ${SITE.hub}/login
-Use the same email and password as codesprintlabs.com. You don't need a new account.
-You can also log in to codesprintlabs.com and click "Team Hub" in the menu.
+Use your codesprintlabs.com email and password, or click "Team Hub" in the website menu.
 
 STEP 2: DO YOUR TASKS
-Complete your tasks on codesprintlabs.com and submit them there.
+Complete and submit them on codesprintlabs.com.
 
 STEP 3: SEND YOUR DAILY REPORT
-In the hub, open Daily report every working day. List the tasks you completed, add your hours and press Submit.
+In the hub, add your completed tasks and hours every working day. You can't fill in a missed day or change a report after you send it.
 
-GOOD TO KNOW
-- Report the same day. You can't fill in a missed day or change a report after you send it.
-- Start a focus sprint when you begin working. Sprint time shows as verified hours. If you forget, enter your hours yourself.
+Start a focus sprint when you work, so your hours show as verified.
 
-NEED HELP?
-Reply to this email. If you forgot your password, reset it at ${SITE.login}
+Need help? Reply to this email.
 ${whatsapp ? `
 JOIN OUR WHATSAPP GROUP
-We share announcements and reminders there:
 ${whatsapp}
 ` : ""}
 See you in the hub,

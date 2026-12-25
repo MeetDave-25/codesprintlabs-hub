@@ -3,7 +3,7 @@
 import { Copy, Mail } from "lucide-react";
 import { useState } from "react";
 import { Alert, Segmented, Sheet } from "@/components/ui";
-import { buildInvite, copyDesigned, openGmail, saveLink, savedLink, WHATSAPP } from "@/lib/invite";
+import { buildInvite, copyDesigned, openMail, saveLink, savedLink, WHATSAPP } from "@/lib/invite";
 import { isLive, type Person } from "@/lib/people";
 import { cn } from "@/lib/utils";
 
@@ -56,17 +56,10 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
       await write();
       setMsg({ ok: true, text: done });
     } catch {
-      setMsg({ ok: false, text: "Your browser blocked copying. Use Open in Gmail instead." });
+      setMsg({ ok: false, text: "Your browser blocked copying. Use Open email app instead." });
     }
   }
   const copyText = (done: string, value: string) => copy(done, () => navigator.clipboard.writeText(value));
-
-  async function gmail() {
-    const opened = await openGmail(emails, mail, person ? "to" : "bcc");
-    setMsg(opened
-      ? { ok: true, text: "Gmail opened. To use the design: click in the message, press Ctrl+A, then Ctrl+V." }
-      : { ok: false, text: "Your browser blocked the Gmail tab. Allow pop-ups for this site and try again." });
-  }
 
   const step = "eyebrow mb-2";
   return (
@@ -143,12 +136,12 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
         <div className="sticky -bottom-5 -mx-1 -mb-5 space-y-2 bg-paper px-1 pt-3 pb-5 sm:-bottom-6 sm:-mb-6 sm:pb-6">
           {msg && <Alert tone={msg.ok ? "ok" : "error"}>{msg.text}</Alert>}
           <div className="flex flex-col gap-2 sm:flex-row">
-            <button className="btn-primary flex-1" onClick={gmail} disabled={!emails.length}><Mail size={16} /> Open in Gmail</button>
+            <button className="btn-primary flex-1" onClick={() => openMail(emails, mail, person ? "to" : "bcc")} disabled={!emails.length}><Mail size={16} /> Open email app</button>
             <button className="btn-outline flex-1" onClick={() => copy("Email copied. Paste it into a new email.", () => copyDesigned(mail))}>
               <Copy size={16} /> Copy designed email
             </button>
           </div>
-          <p className="hint text-center">Gmail opens with the text filled in. The design is copied too, so you can paste it over the text.</p>
+          <p className="hint text-center">Everything is filled in, just press Send. The designed version is optional: copy it and paste it into a new email.</p>
         </div>
       </div>
     </Sheet>
