@@ -7,7 +7,7 @@ export const NOTIFY_LABELS: Record<NotifyKey, { label: string; hint: string; sta
   dms: { label: "Direct messages", hint: "When someone messages you" },
   mentions: { label: "Replies & mentions", hint: "When someone @mentions you or replies in a thread you're in" },
   channels: { label: "Channel messages", hint: "Every new message in #general, #announcements and other channels" },
-  reports: { label: "Daily reports", hint: "When an intern submits a report", staffOnly: true },
+  reports: { label: "Daily reports", hint: "When an intern submits a report or takes a break", staffOnly: true },
   comments: { label: "Report comments", hint: "Feedback on your reports, or replies where you commented" },
   tasks: { label: "Tasks", hint: "When a task is assigned to you" },
   kudos: { label: "Kudos", hint: "When a teammate gives you kudos" },

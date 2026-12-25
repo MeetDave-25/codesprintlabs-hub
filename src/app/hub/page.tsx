@@ -137,13 +137,13 @@ function InternHome() {
           </Link>
           <button onClick={sprint.openSheet} className={cn("flex min-h-32 flex-col justify-between rounded-3xl p-4 text-left active:scale-[0.98]", sprint.mine ? "bg-lime" : "card")}>
             <p className={cn("flex items-center gap-1 text-[11px] font-semibold tracking-wide uppercase", sprint.mine ? "text-ink/60" : "text-muted")}>
-              <Timer size={12} /> {sprint.mine ? "Sprinting" : "Focus"}
+              <Timer size={12} /> {sprint.mine ? (sprint.mine.paused_at ? "On a break" : "Sprinting") : "Focus"}
             </p>
             <p className="text-2xl font-bold tracking-tight tabular-nums">
               {sprint.mine ? clock(remaining(sprint.mine, sprint.now)) : minutesLabel(sprint.tracked.minutes)}
             </p>
             <p className={cn("text-[12px] font-semibold", sprint.mine ? "text-ink/70" : "text-ink")}>
-              {sprint.mine ? "Tap to open timer" : <span className="inline-flex items-center gap-1"><Zap size={12} /> Start a sprint</span>}
+              {sprint.mine ? (sprint.mine.paused_at ? "Tap to continue" : "Tap to open timer") : <span className="inline-flex items-center gap-1"><Zap size={12} /> Start a sprint</span>}
             </p>
           </button>
           <Link href="/hub/tasks" className="card flex min-h-32 flex-col justify-between p-4 active:scale-[0.98]">
@@ -212,7 +212,7 @@ function InternHome() {
         <section className={cn("hidden rounded-[28px] p-6 md:block", sprint.mine ? "bg-lime" : "card")}>
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className={cn("eyebrow", sprint.mine && "text-ink/60")}>{sprint.mine ? "Sprinting" : "Focus sprint"}</p>
+              <p className={cn("eyebrow", sprint.mine && "text-ink/60")}>{sprint.mine ? (sprint.mine.paused_at ? "On a break" : "Sprinting") : "Focus sprint"}</p>
               {sprint.mine ? (
                 <p className="mt-2 text-4xl font-bold tracking-tight tabular-nums">{clock(remaining(sprint.mine, sprint.now))}</p>
               ) : (
@@ -230,7 +230,7 @@ function InternHome() {
             {sprint.live.length > (sprint.mine ? 1 : 0) ? ` · ${sprint.live.length - (sprint.mine ? 1 : 0)} teammate${sprint.live.length - (sprint.mine ? 1 : 0) === 1 ? "" : "s"} sprinting` : ""}
           </p>
           <button className={cn("btn-sm mt-4", sprint.mine ? "btn-outline border-ink" : "btn-primary")} onClick={sprint.openSheet}>
-            <Zap size={14} /> {sprint.mine ? "Open timer" : "Start a sprint"}
+            <Zap size={14} /> {sprint.mine ? (sprint.mine.paused_at ? "Continue sprint" : "Open timer") : "Start a sprint"}
           </button>
         </section>
 

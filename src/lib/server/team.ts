@@ -66,7 +66,7 @@ export async function loadGame(me: Profile) {
          from tasks where status = 'done' and assignee_id is not null) done
        where n <= 5 -- XP for at most 5 finished tasks a day, so nobody farms it with tiny tasks
        union all
-       select user_id, minutes / 5, (started_at at time zone $1)::date from sprints where ended_at is not null
+       select user_id, minutes / 5, (started_at at time zone $1)::date from sprints where minutes is not null
        union all
        select to_user, 10, (created_at at time zone $1)::date from kudos
        union all
@@ -80,8 +80,8 @@ export async function loadGame(me: Profile) {
      ),
      focus as (
        select user_id, sum(m)::int as focus_minutes, max(m)::int as best_focus_day, sum(n)::int as sprints
-       from (select user_id, (started_at at time zone $1)::date, sum(minutes) as m, count(*) as n
-             from sprints where ended_at is not null group by 1, 2) x
+       from (select user_id, (started_at at time zone $1)::date, sum(minutes) as m, count(*) filter (where ended_at is not null) as n
+             from sprints where minutes is not null group by 1, 2) x
        group by user_id
      )
      select u.id as user_id, u.role,

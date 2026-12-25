@@ -117,7 +117,7 @@ export default function TasksPage() {
       onDragEnd={desktop ? () => setDragId(null) : undefined}
       onMove={desktop ? undefined : (s) => moveAndFocus(t, s)}
       onMore={desktop ? undefined : () => setMoving(t)}
-      focusLeft={focusingOn(t) && sprint.mine ? clock(remaining(sprint.mine, sprint.now)) : null}
+      focusLeft={focusingOn(t) && sprint.mine ? `${sprint.mine.paused_at ? "on a break, " : ""}${clock(remaining(sprint.mine, sprint.now))}` : null}
     />
   );
 

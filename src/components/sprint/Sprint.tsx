@@ -1,6 +1,6 @@
 "use client";
 
-import { Square, Timer, Zap } from "lucide-react";
+import { Coffee, Play, Square, Timer, Zap } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { chime } from "@/components/hub/NotificationCenter";
@@ -19,6 +19,10 @@ interface SprintState {
   /** With `taskId` the minutes also count toward that task (and finishing it stops the timer). */
   start: (minutes: number, label: string, taskId?: string) => Promise<void>;
   stop: () => Promise<void>;
+  /** Pause for a break. The reason goes to mentors and admins; the time worked so far counts. */
+  takeBreak: (reason: string) => Promise<void>;
+  /** Back from the break: the sprint continues where it stopped. */
+  resume: () => Promise<void>;
   openSheet: () => void;
 }
 
@@ -30,10 +34,13 @@ export function useSprint() {
   return ctx;
 }
 
-const endsAt = (s: Sprint) => new Date(s.started_at).getTime() + s.planned_minutes * 60_000;
+const BREAK_REASONS = ["Lunch", "Tea or snack", "Personal work", "Not feeling well", "Internet or power problem"];
 
+const endsAt = (s: Sprint) => new Date(s.started_at).getTime() + s.planned_minutes * 60_000 + (s.break_seconds ?? 0) * 1000;
+
+/** Seconds left. It stands still during a break. */
 export function remaining(s: Sprint, now: number) {
-  return Math.max(0, Math.round((endsAt(s) - now) / 1000));
+  return Math.max(0, Math.round((endsAt(s) - (s.paused_at ? new Date(s.paused_at).getTime() : now)) / 1000));
 }
 
 export function clock(seconds: number) {
@@ -110,7 +117,21 @@ export function SprintProvider({ children }: { children: React.ReactNode }) {
     refresh().catch(() => {});
   }, [me.id, refresh]);
 
-  const value: SprintState = { live, mine, tracked, now, start, stop, openSheet: () => setSheet(true) };
+  const change = useCallback(
+    async (init: { method: string; body?: unknown }) => {
+      try {
+        const { sprint } = await api<{ sprint: Sprint }>("/api/sprints/break", init);
+        setLive((prev) => prev.map((s) => (s.id === sprint.id ? { ...s, ...sprint } : s)));
+      } finally {
+        refresh().catch(() => {}); // also when it failed: the sprint may have ended meanwhile
+      }
+    },
+    [refresh],
+  );
+  const takeBreak = useCallback((reason: string) => change({ method: "POST", body: { reason } }), [change]);
+  const resume = useCallback(() => change({ method: "DELETE" }), [change]);
+
+  const value: SprintState = { live, mine, tracked, now, start, stop, takeBreak, resume, openSheet: () => setSheet(true) };
   return (
     <Ctx.Provider value={value}>
       {children}
@@ -127,9 +148,10 @@ export function SprintProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Start / watch / stop my focus sprint. */
+/** Start / watch / pause / stop my focus sprint. */
 function SprintSheet({ finished, onClose }: { finished: Sprint | null; onClose: () => void }) {
-  const { mine, tracked, now, start, stop } = useSprint();
+  const { mine, tracked, now, start, stop, takeBreak, resume } = useSprint();
+  const [reason, setReason] = useState<string | null>(null); // null = not asking for a break
   const [minutes, setMinutes] = useState<number>(SPRINT_PRESETS[0]);
   const [label, setLabel] = useState(finished?.label ?? "");
   const [busy, setBusy] = useState(false);
@@ -147,6 +169,7 @@ function SprintSheet({ finished, onClose }: { finished: Sprint | null; onClose: 
     }
   }
 
+  const paused = mine?.paused_at ? Math.max(0, Math.round((now - new Date(mine.paused_at).getTime()) / 1000)) : null;
   const left = mine ? remaining(mine, now) : 0;
   const total = mine ? mine.planned_minutes * 60 : 1;
   const pct = mine ? 1 - left / total : 0;
@@ -154,30 +177,74 @@ function SprintSheet({ finished, onClose }: { finished: Sprint | null; onClose: 
   const C = 2 * Math.PI * R;
 
   return (
-    <Sheet open onClose={onClose} title={mine ? "Sprinting" : finished ? "Sprint complete" : "Focus sprint"}>
+    <Sheet open onClose={onClose} title={mine ? (paused !== null ? "On a break" : "Sprinting") : finished ? "Sprint complete" : "Focus sprint"}>
       {mine ? (
         <div className="flex flex-col items-center text-center">
           <div className="relative my-2 grid place-items-center">
             <svg width="210" height="210" viewBox="0 0 210 210" className="-rotate-90" aria-hidden>
               <circle cx="105" cy="105" r={R} fill="none" stroke="var(--color-cream-2)" strokeWidth="14" />
               <circle
-                cx="105" cy="105" r={R} fill="none" stroke="var(--color-ink)" strokeWidth="14" strokeLinecap="round"
+                cx="105" cy="105" r={R} fill="none" stroke={paused !== null ? "var(--color-faint)" : "var(--color-ink)"} strokeWidth="14" strokeLinecap="round"
                 strokeDasharray={C} strokeDashoffset={C * (1 - pct)} style={{ transition: "stroke-dashoffset 1s linear" }}
               />
             </svg>
             <div className="absolute inset-0 grid place-items-center">
               <div>
                 <p className="text-5xl font-bold tracking-tight tabular-nums" role="timer" aria-live="off">{clock(left)}</p>
-                <p className="mt-1 text-xs font-semibold tracking-wide text-muted uppercase">of {mine.planned_minutes} min</p>
+                <p className="mt-1 text-xs font-semibold tracking-wide text-muted uppercase">{paused !== null ? "left, paused" : `of ${mine.planned_minutes} min`}</p>
               </div>
             </div>
           </div>
           {mine.label && <p className="max-w-xs text-[15px] font-semibold">“{mine.label}”</p>}
-          <p className="mt-1 max-w-xs text-sm text-muted">Notifications can wait. The team can see you&apos;re heads-down.</p>
-          {error && <Alert tone="error" className="mt-3 w-full">{error}</Alert>}
-          <button className="btn-outline mt-5 w-full" disabled={busy} onClick={() => run(stop)}>
-            <Square size={15} /> Stop early (minutes so far still count)
-          </button>
+          {paused !== null ? (
+            <p className="mt-1 max-w-xs text-sm text-muted">
+              {mine.break_reason ? `${mine.break_reason} · ` : ""}on a break for <b className="text-ink tabular-nums">{clock(paused)}</b>.
+              {" "}Your {minutesLabel(mine.minutes ?? 0)} so far already count.
+            </p>
+          ) : (
+            <p className="mt-1 max-w-xs text-sm text-muted">Notifications can wait. The team can see you&apos;re heads-down.</p>
+          )}
+          {paused === null && reason !== null ? (
+            <form className="mt-5 w-full text-left" onSubmit={(e) => {
+              e.preventDefault();
+              run(async () => {
+                await takeBreak(reason.trim());
+                setReason(null);
+              });
+            }}>
+              <label className="label" htmlFor="break-reason">Why are you taking a break?</label>
+              <div className="mb-2 flex flex-wrap gap-2">
+                {BREAK_REASONS.map((r) => (
+                  <button key={r} type="button" onClick={() => setReason(r)}
+                    className={cn("min-h-10 rounded-full border px-3.5 text-sm font-medium transition",
+                      reason === r ? "border-ink bg-ink text-lime" : "border-line-strong bg-paper hover:bg-cream-2")}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+              <input id="break-reason" className="input" maxLength={200} minLength={3} required autoFocus value={reason}
+                onChange={(e) => setReason(e.target.value)} placeholder="Or write your own reason" />
+              <p className="hint">Sent to your mentor and admin. Other interns can&apos;t see it.</p>
+              {error && <Alert tone="error" className="mt-3">{error}</Alert>}
+              <div className="mt-4 flex gap-2">
+                <button type="button" className="btn-outline" onClick={() => setReason(null)}>Cancel</button>
+                <button className="btn-primary flex-1" disabled={busy || reason.trim().length < 3}><Coffee size={16} /> Start break</button>
+              </div>
+            </form>
+          ) : (
+            <>
+              {error && <Alert tone="error" className="mt-3 w-full">{error}</Alert>}
+              {paused !== null ? (
+                <button className="btn-primary mt-5 w-full" disabled={busy} onClick={() => run(resume)}><Play size={16} /> Continue sprint</button>
+              ) : (
+                <button className="btn-primary mt-5 w-full" disabled={busy} onClick={() => setReason("")}><Coffee size={16} /> Take a break</button>
+              )}
+              <button className="btn-outline mt-2 w-full" disabled={busy} onClick={() => run(stop)}>
+                <Square size={15} /> {paused !== null ? "End sprint" : "Stop early"} (minutes so far still count)
+              </button>
+              {paused !== null && <p className="hint mt-3">After 3 hours on a break, the sprint ends by itself.</p>}
+            </>
+          )}
         </div>
       ) : (
         <div>
@@ -232,18 +299,19 @@ function SprintSheet({ finished, onClose }: { finished: Sprint | null; onClose: 
 export function SprintPill({ dark, className }: { dark?: boolean; className?: string }) {
   const { mine, now, openSheet } = useSprint();
   const running = !!mine;
+  const paused = !!mine?.paused_at;
   return (
     <button
       onClick={openSheet}
       className={cn(
         "inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition active:scale-95",
-        running ? "bg-lime text-ink" : dark ? "bg-white/5 text-cream/80 hover:bg-white/10 hover:text-lime" : "border border-line bg-paper hover:border-line-strong",
+        paused ? "bg-amber-100 text-amber-900" : running ? "bg-lime text-ink" : dark ? "bg-white/5 text-cream/80 hover:bg-white/10 hover:text-lime" : "border border-line bg-paper hover:border-line-strong",
         className,
       )}
-      aria-label={running ? "Sprint running: open timer" : "Start a focus sprint"}
+      aria-label={paused ? "On a break: open timer to continue" : running ? "Sprint running: open timer" : "Start a focus sprint"}
     >
-      {running ? <Timer size={15} className="animate-pulse" /> : <Zap size={15} />}
-      <span className="tabular-nums">{running ? clock(remaining(mine, now)) : "Focus"}</span>
+      {paused ? <Coffee size={15} /> : running ? <Timer size={15} className="animate-pulse" /> : <Zap size={15} />}
+      <span className="tabular-nums">{paused ? "On break" : running ? clock(remaining(mine, now)) : "Focus"}</span>
     </button>
   );
 }
@@ -264,9 +332,11 @@ export function SprintingNow({ dark, limit = 8 }: { dark?: boolean; limit?: numb
               <span className={cn("block truncate font-semibold", dark ? "text-[13px]" : "text-sm")}>
                 {s.user_id === me.id ? "You" : p?.full_name ?? "Someone"}
               </span>
-              {s.label && <span className={cn("block truncate text-xs", dark ? "text-cream/50" : "text-muted")}>{s.label}</span>}
+              {(s.break_reason || s.label) && (
+                <span className={cn("block truncate text-xs", dark ? "text-cream/50" : "text-muted")}>{s.break_reason || s.label}</span>
+              )}
             </span>
-            <span className={cn("shrink-0 text-xs font-bold tabular-nums", dark ? "text-lime" : "text-ink")}>{clock(remaining(s, now))}</span>
+            <span className={cn("shrink-0 text-xs font-bold tabular-nums", dark ? "text-lime" : "text-ink")}>{s.paused_at ? "On break" : clock(remaining(s, now))}</span>
           </li>
         );
       })}

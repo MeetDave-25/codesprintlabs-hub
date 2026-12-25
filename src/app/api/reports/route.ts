@@ -62,7 +62,7 @@ export const PUT = handle(async (req: Request) => {
     select ${b.report_date}::date = (now() at time zone ${HUB_TZ})::date as today,
            exists (select 1 from daily_reports where user_id = ${me.id} and report_date = ${b.report_date}::date) as existing,
            (select coalesce(sum(minutes), 0)::int from sprints
-            where user_id = ${me.id} and ended_at is not null
+            where user_id = ${me.id}
               and (started_at at time zone ${HUB_TZ})::date = ${b.report_date}::date) as tracked`;
   if (!when.today) throw new HttpError(400, "Daily reports can only be submitted for today");
   if (when.existing) throw new HttpError(409, "You've already submitted today's report. It can't be changed.");

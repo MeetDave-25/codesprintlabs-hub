@@ -338,3 +338,22 @@ exception when duplicate_object then null; end $$;
 -- A sprint can be for a task: time per task, and finishing the task stops its timer.
 alter table sprints add column if not exists task_id uuid references tasks (id) on delete set null;
 create index if not exists sprints_task_idx on sprints (task_id) where task_id is not null;
+
+-- ---------- Breaks during a sprint ----------------------------------------------------
+-- paused_at is set while on a break; break_seconds adds up finished breaks, so the sprint's
+-- end moves by that much. "minutes" is saved at each break, so work before it counts at once.
+alter table sprints add column if not exists paused_at timestamptz;
+alter table sprints add column if not exists break_seconds int not null default 0;
+-- Why and when: seen by the person themself, mentors and admins only.
+create table if not exists sprint_breaks (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references users (id) on delete cascade,
+  sprint_id  uuid references sprints (id) on delete set null,
+  reason     text not null check (char_length(reason) between 3 and 200),
+  started_at timestamptz not null default now(),
+  ended_at   timestamptz,
+  came_back  boolean not null default false     -- false once ended = the sprint was ended instead
+);
+create index if not exists sprint_breaks_user_idx on sprint_breaks (user_id, started_at desc);
+create index if not exists sprint_breaks_started_idx on sprint_breaks (started_at desc);
+create unique index if not exists sprint_breaks_one_open on sprint_breaks (user_id) where ended_at is null;

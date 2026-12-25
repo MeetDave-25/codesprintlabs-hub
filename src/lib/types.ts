@@ -99,8 +99,25 @@ export interface Sprint {
   planned_minutes: number;
   started_at: string;
   ended_at: string | null;
+  /** Set when it ends, and at each break (work before a break counts at once). */
   minutes: number | null;
   task_id?: string | null;
+  /** On a break since then. */
+  paused_at: string | null;
+  /** Finished breaks, in seconds: the sprint ends that much later. */
+  break_seconds: number;
+  /** Why they're on a break: only for the person themself, mentors and admins. */
+  break_reason?: string | null;
+}
+
+export interface SprintBreak {
+  id: string;
+  user_id: string;
+  reason: string;
+  started_at: string;
+  ended_at: string | null;
+  /** False once ended: they ended the sprint instead of continuing it. */
+  came_back: boolean;
 }
 
 export interface Kudos {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { roughStreaks } from "@/components/reports/Pulse";
 import { reportFlags } from "@/lib/hours";
+import { BreakList, useBreaks } from "@/components/sprint/Breaks";
 import { SprintingNow } from "@/components/sprint/Sprint";
 import { GiveKudosSheet, KudosCard } from "@/components/team/Kudos";
 import { Leaderboard } from "@/components/team/Progress";
@@ -29,6 +30,7 @@ export function StaffHome() {
   const [giving, setGiving] = useState(false);
   const game = useGame();
   const kudos = useKudos();
+  const breaks = useBreaks({ from: today, to: today });
 
   useEffect(() => {
     let cancelled = false;
@@ -143,6 +145,12 @@ export function StaffHome() {
         <section className="card p-6 md:col-span-2 xl:col-span-1">
           <p className="eyebrow mb-2">Sprinting now</p>
           <SprintingNow limit={5} />
+          {!!breaks?.length && (
+            <>
+              <p className="eyebrow mt-5 mb-2">Breaks today ({breaks.length})</p>
+              <div className="scroll-thin max-h-72 overflow-y-auto"><BreakList breaks={breaks} showName /></div>
+            </>
+          )}
         </section>
       </div>
 

@@ -17,9 +17,9 @@ export const GET = handle(async (req: Request) => {
   if (!isStaff(me)) user = me.id;
   const rows = await db().query(
     `select user_id, (started_at at time zone $4)::date::text as date,
-            sum(minutes)::int as minutes, count(*)::int as sprints
+            sum(minutes)::int as minutes, count(*) filter (where ended_at is not null)::int as sprints
      from sprints
-     where ended_at is not null
+     where minutes is not null
        and ($1::uuid is null or user_id = $1)
        and ($2::date is null or (started_at at time zone $4)::date >= $2)
        and ($3::date is null or (started_at at time zone $4)::date <= $3)

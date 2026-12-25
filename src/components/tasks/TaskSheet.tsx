@@ -123,7 +123,7 @@ export function TaskSheet({ task, onClose, onSaved }: { task: Task | null; onClo
         {focusing && sprint.mine ? (
           <div className="flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-cream">
             <span className="h-2 w-2 animate-pulse rounded-full bg-lime" />
-            <span className="flex-1">Focusing on this task · <b className="tabular-nums text-lime">{clock(remaining(sprint.mine, sprint.now))}</b> left</span>
+            <span className="flex-1">{sprint.mine.paused_at ? "On a break" : "Focusing on this task"} · <b className="tabular-nums text-lime">{clock(remaining(sprint.mine, sprint.now))}</b> left</span>
             <button type="button" className="btn-sm btn rounded-full border border-white/20" onClick={() => sprint.stop().catch(() => {})}>
               <Square size={14} /> Stop
             </button>

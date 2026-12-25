@@ -13,6 +13,7 @@ import { useGame, useKudos } from "@/components/team/useGame";
 import { Avatar, PriorityBadge, Segmented, Spinner, STATUS_META } from "@/components/ui";
 import { api, cached } from "@/lib/api-client";
 import { ACCESS_META, ENROLLMENT_STATUS, isLive } from "@/lib/people";
+import { BreakList, useBreaks } from "@/components/sprint/Breaks";
 import { reportFlags, verifiedHours } from "@/lib/hours";
 import type { DailyReport, Task } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
@@ -53,6 +54,7 @@ export default function InternPage() {
   const person = people?.find((p) => p.key === id);
   const game = useGame();
   const kudos = useKudos(id);
+  const breaks = useBreaks({ from, to: today, user: id });
   const [tracked, setTracked] = useState<Map<string, number>>(new Map());
   useEffect(() => {
     if (!isStaff) return;
@@ -198,6 +200,13 @@ export default function InternPage() {
         </section>
 
         <aside className="space-y-5">
+          {!!breaks?.length && (
+            <section>
+              <h2 className="eyebrow mb-3">Sprint breaks ({breaks.length})</h2>
+              <div className="scroll-thin max-h-96 overflow-y-auto"><BreakList breaks={breaks} /></div>
+            </section>
+          )}
+
           {blockers.length > 0 && (
             <section>
               <h2 className="eyebrow mb-3">Recent blockers</h2>

@@ -168,6 +168,17 @@ export async function notifySprintDone(userId: string, label: string, minutes: n
   });
 }
 
+/** Break during a sprint → mentors and admins, with the reason. */
+export async function notifyBreak(me: Profile, reason: string, minutes: number) {
+  const rows = await db()`select id from users where status = 'approved' and role in ('admin', 'mentor') and id <> ${me.id}`;
+  await pushTo(rows.map((x) => x.id as string), "reports", {
+    title: `☕ ${me.full_name} is taking a break`,
+    body: `${reason} · ${minutes} min worked so far`,
+    url: `/hub/interns/${me.id}`,
+    tag: `break-${me.id}`,
+  });
+}
+
 /** Report comment → the report's owner, plus everyone else who commented on it. */
 export async function notifyComment(me: Profile, reportId: string, text: string) {
   const [r] = await db()`

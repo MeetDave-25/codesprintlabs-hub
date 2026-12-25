@@ -1,4 +1,4 @@
-import { body, handle, HttpError, isDate, requireApproved, str, uuid } from "@/lib/server/auth";
+import { body, handle, HttpError, isDate, isStaff, requireApproved, str, uuid } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
 import { finishDueSprints, HUB_TZ, SPRINT_COLUMNS } from "@/lib/server/sprints";
 
@@ -12,13 +12,19 @@ export const GET = handle(async (req: Request) => {
   const date = new URL(req.url).searchParams.get("date");
   const day = isDate(date) ? date : null;
   const [live, tracked] = await Promise.all([
-    db().query(`select ${SPRINT_COLUMNS} from sprints where ended_at is null order by started_at`),
+    db().query(
+      `select ${SPRINT_COLUMNS},
+              case when paused_at is not null and (user_id = $1 or $2) then
+                (select b.reason from sprint_breaks b where b.user_id = sprints.user_id and b.ended_at is null) end as break_reason
+       from sprints where ended_at is null order by started_at`,
+      [me.id, isStaff(me)],
+    ),
     db().query(
       `select coalesce(sum(minutes), 0)::int as minutes,
               coalesce(array_agg(distinct label) filter (where label <> ''), '{}') as labels,
-              count(*)::int as count
+              count(*) filter (where ended_at is not null)::int as count
        from sprints
-       where user_id = $1 and ended_at is not null
+       where user_id = $1 and minutes is not null
          and (started_at at time zone $2)::date = coalesce($3::date, (now() at time zone $2)::date)`,
       [me.id, HUB_TZ, day],
     ),

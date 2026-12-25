@@ -62,7 +62,7 @@ export async function assertNotFlooding(
 /**
  * Anti-spam for actions that leave no row behind: log this one, refuse past `max` in `seconds`.
  */
-export async function assertActionRate(kind: "reaction", userId: string, max: number, seconds: number) {
+export async function assertActionRate(kind: "reaction" | "break", userId: string, max: number, seconds: number) {
   const [row] = await db().query(
     `with logged as (insert into rate_events (user_id, kind) values ($1, $2))
      select count(*)::int as n from rate_events where user_id = $1 and kind = $2 and at > now() - make_interval(secs => $3)`,
