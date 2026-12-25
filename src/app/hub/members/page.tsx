@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowUpRight, ChevronRight, Globe, Mail, Search } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Globe, Mail, Search, Send } from "lucide-react";
 import { useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
+import { InviteSheet } from "@/components/members/InviteSheet";
 import { PersonSheet } from "@/components/members/PersonSheet";
 import { usePeople } from "@/components/hub/usePeople";
 import { Avatar, PageHeader, Segmented, Spinner } from "@/components/ui";
-import { ACCESS_META, ENROLLMENT_STATUS, inviteMailto, isLive, type Access, type Person } from "@/lib/people";
+import { ACCESS_META, ENROLLMENT_STATUS, isLive, type Access, type Person } from "@/lib/people";
 import { SITE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +20,7 @@ export default function MembersPage() {
   const [internship, setInternship] = useState("");
   const [q, setQ] = useState("");
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [inviting, setInviting] = useState<Person | "all" | null>(null);
 
   if (!isStaff) return <div className="p-8 text-sm text-muted">This page is for mentors and admins.</div>;
 
@@ -29,9 +31,16 @@ export default function MembersPage() {
       subtitle="Everyone who applied on codesprintlabs.com, and who is using the hub. Internships are approved on the website."
       actions={
         isAdmin && (
-          <a href={SITE.home} target="_blank" rel="noreferrer" className="btn-outline btn-sm min-h-10">
-            <Globe size={15} /> Manage on website <ArrowUpRight size={14} />
-          </a>
+          <div className="flex flex-wrap gap-2">
+            {configured && (
+              <button className="btn-primary btn-sm min-h-10" onClick={() => setInviting("all")} disabled={!people}>
+                <Send size={15} /> Invite interns
+              </button>
+            )}
+            <a href={SITE.home} target="_blank" rel="noreferrer" className="btn-outline btn-sm min-h-10">
+              <Globe size={15} /> Manage on website <ArrowUpRight size={14} />
+            </a>
+          </div>
         )
       }
     />
@@ -49,7 +58,6 @@ export default function MembersPage() {
     return `${p.name} ${p.email} ${p.college} ${p.phone} ${p.enrollments.map((e) => e.internship).join(" ")}`.toLowerCase().includes(needle);
   });
   const open = openKey ? people.find((p) => p.key === openKey) : undefined;
-  const hubUrl = typeof window === "undefined" ? "" : window.location.origin;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -110,7 +118,7 @@ export default function MembersPage() {
         {/* People */}
         <div className="card divide-y divide-line overflow-hidden">
           {list.map((p) => (
-            <PersonRow key={p.key} person={p} isMe={p.profile?.id === me.id} hubUrl={hubUrl} onOpen={() => setOpenKey(p.key)} />
+            <PersonRow key={p.key} person={p} isMe={p.profile?.id === me.id} onInvite={() => setInviting(p)} onOpen={() => setOpenKey(p.key)} />
           ))}
           {list.length === 0 && <p className="px-4 py-12 text-center text-sm text-muted">Nobody matches these filters.</p>}
         </div>
@@ -119,6 +127,7 @@ export default function MembersPage() {
         </p>
       </div>
 
+      {inviting && <InviteSheet person={inviting === "all" ? undefined : inviting} people={people} onClose={() => setInviting(null)} />}
       {open && <PersonSheet person={open} onClose={() => setOpenKey(null)} />}
     </div>
   );
@@ -136,7 +145,7 @@ function SummaryTile({ label, value, hint, tone, onClick }: { label: string; val
   );
 }
 
-function PersonRow({ person: p, isMe, hubUrl, onOpen }: { person: Person; isMe: boolean; hubUrl: string; onOpen: () => void }) {
+function PersonRow({ person: p, isMe, onInvite, onOpen }: { person: Person; isMe: boolean; onInvite: () => void; onOpen: () => void }) {
   const meta = ACCESS_META[p.access];
   // Show live internships first; withdrawn/rejected ones after.
   const { online } = useHub();
@@ -169,9 +178,9 @@ function PersonRow({ person: p, isMe, hubUrl, onOpen }: { person: Person; isMe: 
       </div>
       <div className="hidden shrink-0 items-center gap-2 sm:flex">
         {p.access === "not_joined" && (
-          <a href={inviteMailto(p, hubUrl)} onClick={(e) => e.stopPropagation()} className="btn-outline btn-sm" title="Email them the hub link">
+          <button onClick={(e) => { e.stopPropagation(); onInvite(); }} onKeyDown={(e) => e.stopPropagation()} className="btn-outline btn-sm">
             <Mail size={14} /> Invite
-          </a>
+          </button>
         )}
         <span className={cn("pill", meta.className)}>{meta.label}</span>
       </div>

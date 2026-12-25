@@ -1,5 +1,6 @@
 /** Links to the main website (codesprintlabs.com), which owns accounts and internship approval. */
 export const SITE = {
+  hub: "https://codesprintlabs-hub.vercel.app",
   home: "https://www.codesprintlabs.com",
   register: "https://www.codesprintlabs.com/auth/register",
   login: "https://www.codesprintlabs.com/auth/login",

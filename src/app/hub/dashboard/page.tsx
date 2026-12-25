@@ -7,10 +7,11 @@ import { useHub } from "@/components/hub/HubContext";
 import { usePeople } from "@/components/hub/usePeople";
 import { PulseHeatmap } from "@/components/reports/Pulse";
 import { ReportCard } from "@/components/reports/ReportCard";
+import { InviteSheet } from "@/components/members/InviteSheet";
 import { Avatar, EmptyState, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { api, cached } from "@/lib/api-client";
 import { reportFlags, selfHours, verifiedHours } from "@/lib/hours";
-import { inviteMailto, isLive, type Person } from "@/lib/people";
+import { isLive, type Person } from "@/lib/people";
 import type { DailyReport, Profile } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
 
@@ -48,6 +49,7 @@ export default function DashboardPage() {
   const { isStaff, profiles, profileMap, live } = useHub();
   const { people } = usePeople();
   const router = useRouter();
+  const [inviting, setInviting] = useState<Person | null>(null);
   const [days, setDays] = useState(7);
   const today = localDate();
   const from = addDays(today, -(days - 1));
@@ -119,7 +121,6 @@ export default function DashboardPage() {
   const flaggedReports = reports.filter((r) => flagsOf.get(r.id)?.length);
   const blockerCount = reports.filter((r) => r.blockers).length;
   const openIntern = (r: InternRow) => !r.notJoined && router.push(`/hub/interns/${r.profile.id}`);
-  const hubUrl = typeof window === "undefined" ? "" : window.location.origin;
 
   function exportCsv() {
     const header = ["Date", "Name", "Email", "Hours", "Verified hours", "Self-reported hours", "Reason for extra hours", "Flags",
@@ -148,13 +149,14 @@ export default function DashboardPage() {
     );
   const invite = (r: InternRow) =>
     r.notJoined && (
-      <a href={inviteMailto(r.notJoined, hubUrl)} onClick={(e) => e.stopPropagation()} className="btn-outline btn-sm whitespace-nowrap" title="Email them the hub link">
+      <button onClick={(e) => { e.stopPropagation(); setInviting(r.notJoined!); }} className="btn-outline btn-sm whitespace-nowrap">
         <Mail size={14} /> Invite
-      </a>
+      </button>
     );
 
   return (
     <div className="mx-auto max-w-7xl">
+      {inviting && <InviteSheet person={inviting} onClose={() => setInviting(null)} />}
       <PageHeader
         eyebrow="Mentor dashboard"
         title={<>The lab, <em>live.</em></>}

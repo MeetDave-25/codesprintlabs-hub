@@ -105,11 +105,3 @@ export function buildPeople(enrollments: Enrollment[], profiles: Profile[]): Per
     .map((p) => ({ ...p, access: accessOf(p) }))
     .sort((a, b) => order.indexOf(a.access) - order.indexOf(b.access) || a.name.localeCompare(b.name));
 }
-
-/** Pre-filled email inviting someone who hasn't opened the hub yet. */
-export function inviteMailto(p: Pick<Person, "name" | "email">, hubUrl: string) {
-  const first = p.name.split(" ")[0] || "there";
-  const subject = "Join the CodeSprint Labs Intern Hub";
-  const body = `Hi ${first},\n\nYour internship is approved. Please sign in to the Intern Hub with your codesprintlabs.com email and password:\n${hubUrl}/login\n\nThere you'll submit your daily reports, see your tasks and chat with the team.\n\nThanks,\nCodeSprint Labs`;
-  return `mailto:${p.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}

@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
+import { InviteSheet } from "@/components/members/InviteSheet";
 import { Alert, Avatar, RoleBadge, Sheet } from "@/components/ui";
 import { api } from "@/lib/api-client";
-import { ACCESS_META, ENROLLMENT_STATUS, inviteMailto, type Person } from "@/lib/people";
+import { ACCESS_META, ENROLLMENT_STATUS, type Person } from "@/lib/people";
 import type { Profile, Role } from "@/lib/types";
 import { cn, formatDate, localDate } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ export function PersonSheet({ person: p, onClose }: { person: Person; onClose: (
   const prof = p.profile;
   const [title, setTitle] = useState(prof?.title ?? "");
   const [busy, setBusy] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const meta = ACCESS_META[p.access];
   const canManage = isAdmin && prof && prof.id !== me.id;
@@ -46,6 +48,8 @@ export function PersonSheet({ person: p, onClose }: { person: Person; onClose: (
     router.push(`/hub/c/${channelId}`);
   }
 
+  if (inviting) return <InviteSheet person={p} onClose={() => setInviting(false)} />;
+
   return (
     <Sheet open onClose={onClose} title={p.name || p.email} wide>
       <div className="rounded-3xl bg-ink p-4 text-cream">
@@ -70,7 +74,7 @@ export function PersonSheet({ person: p, onClose }: { person: Person; onClose: (
             </button>
           )}
           {p.access === "not_joined" && (
-            <a href={inviteMailto(p, window.location.origin)} className="btn-lime btn-sm"><Mail size={15} /> Email them the hub link</a>
+            <button onClick={() => setInviting(true)} className="btn-lime btn-sm"><Mail size={15} /> Invite to the hub</button>
           )}
         </div>
       </div>
