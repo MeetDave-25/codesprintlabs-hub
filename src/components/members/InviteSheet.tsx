@@ -56,6 +56,16 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
     setSkipped(next);
   }
 
+  /** Tick or untick everyone in the list being shown. */
+  function selectAll(on: boolean) {
+    const next = new Set(skipped);
+    for (const p of list) {
+      if (on) next.delete(p.key);
+      else next.add(p.key);
+    }
+    setSkipped(next);
+  }
+
   async function copy(done: string, plain: string, rich?: string) {
     try {
       if (rich) {
@@ -103,6 +113,13 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
                   { value: "all", label: `All approved · ${approved.length}` },
                 ]}
               />
+              {list.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="mr-auto text-sm text-muted" aria-live="polite">{chosen.length} of {list.length} selected</span>
+                  <button className="btn-outline btn-sm min-h-10" onClick={() => selectAll(true)} disabled={chosen.length === list.length}>Select all</button>
+                  <button className="btn-outline btn-sm min-h-10" onClick={() => selectAll(false)} disabled={!chosen.length}>Deselect all</button>
+                </div>
+              )}
               {list.length === 0 ? (
                 <p className="text-sm text-muted">Every approved intern has joined the hub.</p>
               ) : (
