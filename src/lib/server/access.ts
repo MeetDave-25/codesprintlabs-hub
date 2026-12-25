@@ -13,6 +13,7 @@ import type { Profile } from "../types";
 
 const COLORS = ["#6a45f5", "#ec4899", "#14b8a6", "#f59e0b", "#8b5cf6", "#ef4444", "#0ea5e9", "#22c55e"];
 const RECHECK_MS = 10 * 60 * 1000; // re-check the website at most every 10 minutes per user
+const PENDING_RECHECK_MS = 15 * 1000; // people waiting for approval: they press "Check again"
 
 /** Create or update the hub account for a website account that just signed in. */
 export async function linkMainAccount(account: MainAccount, access: MainAccess): Promise<Profile> {
@@ -59,20 +60,29 @@ export async function linkMainAccount(account: MainAccount, access: MainAccess):
  */
 export async function refreshAccess(user: Profile & { main_user_id: string | null; main_checked_at: string | null }): Promise<Profile> {
   if (!user.main_user_id || !process.env.MAIN_DATABASE_URL || user.status === "rejected") return user;
-  if (user.main_checked_at && Date.now() - new Date(user.main_checked_at).getTime() < RECHECK_MS) return user;
+  const checkedAgo = user.main_checked_at ? Date.now() - new Date(user.main_checked_at).getTime() : Infinity;
+  // Waiting for approval: nothing to show them yet, so check right now and use the answer.
+  if (user.status === "pending") {
+    if (checkedAgo < PENDING_RECHECK_MS) return user;
+    return { ...user, ...(await recheckWebsite(user, PENDING_RECHECK_MS)) };
+  }
+  if (checkedAgo < RECHECK_MS) return user;
   // The website database is far away: check it after this response is sent, so nobody waits.
   // The result applies from the next request on.
   after(() => recheckWebsite(user));
   return user;
 }
 
-async function recheckWebsite(user: Profile & { main_user_id: string | null; main_checked_at: string | null }) {
+async function recheckWebsite(
+  user: Profile & { main_user_id: string | null; main_checked_at: string | null },
+  every = RECHECK_MS,
+): Promise<Pick<Profile, "status" | "role" | "title"> | undefined> {
   try {
     // Claim this check, so several requests at once don't all query the website.
     const claimed = await db().query(
       `update users set main_checked_at = now()
        where id = $1 and (main_checked_at is null or main_checked_at < now() - make_interval(secs => $2)) returning id`,
-      [user.id, RECHECK_MS / 1000],
+      [user.id, every / 1000],
     );
     if (!claimed[0]) return;
     const account = await findMainAccountById(user.main_user_id!);
@@ -81,11 +91,13 @@ async function recheckWebsite(user: Profile & { main_user_id: string | null; mai
       : { allowed: false, hubRole: "intern", internshipTitle: "", reason: "" };
     const status = access.allowed ? "approved" : "pending";
     const role = account?.role === "admin" ? "admin" : user.role;
-    await db().query(
-      `update users set status = $2::user_status, role = $3::user_role, main_checked_at = now()
-       where id = $1 and status <> 'rejected'`,
-      [user.id, status, role],
+    const [row] = await db().query(
+      `update users set status = $2::user_status, role = $3::user_role, main_checked_at = now(),
+              title = case when title = '' then $4 else title end
+       where id = $1 and status <> 'rejected' returning status, role, title`,
+      [user.id, status, role, access.internshipTitle],
     );
+    return row as Pick<Profile, "status" | "role" | "title"> | undefined;
   } catch (err) {
     console.error("Website access check failed; keeping current status", err);
   }

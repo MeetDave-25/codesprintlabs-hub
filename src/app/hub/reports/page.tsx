@@ -7,7 +7,7 @@ import { ReportCard } from "@/components/reports/ReportCard";
 import { emptyReport, formToPayload, ReportForm, type ReportFormState } from "@/components/reports/ReportForm";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { useWork } from "@/components/work/useWork";
-import { api, cached } from "@/lib/api-client";
+import { api, cached, loadDraft, saveDraft } from "@/lib/api-client";
 import type { DailyReport, Task } from "@/lib/types";
 import { addDays, formatDate, localDate } from "@/lib/utils";
 
@@ -19,7 +19,13 @@ export default function ReportsPage() {
     () => cached<{ tasks: Task[] }>("/api/tasks")?.tasks.filter((t) => t.assignee_id === me.id) ?? [],
   );
   // Reports are for today only and lock once submitted, so the form is always a fresh one for today.
-  const [form, setForm] = useState<ReportFormState>(() => emptyReport(localDate()));
+  // What was typed is kept on this device, so opening Chat halfway doesn't lose it.
+  const draftKey = `report:${me.id}`;
+  const [form, setForm] = useState<ReportFormState>(() => {
+    const draft = loadDraft<ReportFormState>(draftKey);
+    return draft?.report_date === localDate() ? { ...emptyReport(localDate()), ...draft } : emptyReport(localDate());
+  });
+  useEffect(() => saveDraft(draftKey, form), [draftKey, form]);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(async () => {

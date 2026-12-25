@@ -39,7 +39,7 @@ function streak(dates: Set<string>, today: string) {
 export default function InternPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { isStaff, me, profileMap, live } = useHub();
+  const { isStaff, isAdmin, me, profileMap, live } = useHub();
   const { people } = usePeople();
   const [days, setDays] = useState(30);
   const today = localDate();
@@ -94,6 +94,18 @@ export default function InternPage() {
   async function message() {
     const { channelId } = await api<{ channelId: string }>("/api/dm", { body: { userId: id } });
     router.push(`/hub/c/${channelId}`);
+  }
+
+  /** Reports are locked; deleting one lets the intern send that day again (today only). */
+  async function removeReport(r: DailyReport) {
+    const again = r.report_date === today ? " They can then send today's report again." : " It can't be sent again for a past day.";
+    if (!confirm(`Delete ${profile!.full_name}'s report for ${formatDate(r.report_date)}, with its comments?${again}`)) return;
+    try {
+      await api(`/api/reports/${r.id}`, { method: "DELETE" });
+      setReports((list) => list?.filter((x) => x.id !== r.id) ?? list);
+    } catch (err) {
+      alert((err as Error).message);
+    }
   }
 
   return (
@@ -195,7 +207,7 @@ export default function InternPage() {
           {reports.length === 0 ? (
             <p className="rounded-3xl border border-dashed border-line-strong py-12 text-center text-sm text-muted">No reports in this period.</p>
           ) : (
-            reports.map((r) => <ReportCard key={r.id} report={r} flags={reportFlags(r, reports)} />)
+            reports.map((r) => <ReportCard key={r.id} report={r} flags={reportFlags(r, reports)} onDelete={isAdmin ? () => removeReport(r) : undefined} />)
           )}
         </section>
 

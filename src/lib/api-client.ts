@@ -67,6 +67,13 @@ function remember(path: string, data: unknown) {
   persist(path, data);
 }
 
+/** Unsent text (e.g. today's report), kept on this device until it's sent or the person signs out. */
+export function saveDraft(key: string, data: unknown) {
+  memory.set(`draft:${key}`, data);
+  persist(`draft:${key}`, data);
+}
+export const loadDraft = <T,>(key: string) => cached<T>(`draft:${key}`);
+
 function persist(path: string, data: unknown) {
   const s = storage();
   if (!s) return;

@@ -1,12 +1,28 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
+/** Loading. If it takes very long (no internet, server error), offer a way out instead of spinning forever. */
 export function Spinner({ label = "Loading…", className }: { label?: string; className?: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 12_000);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div className={cn("grid min-h-48 flex-1 place-items-center text-sm text-muted", className)}>
-      <span className="inline-flex items-center gap-2.5">
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-line-strong border-t-ink" />
-        {label}
-      </span>
+      {slow ? (
+        <div className="px-6 text-center" role="alert">
+          <p>This is taking too long. Check your internet and try again.</p>
+          <button type="button" className="btn-outline btn-sm mt-3" onClick={() => window.location.reload()}>Try again</button>
+        </div>
+      ) : (
+        <span className="inline-flex items-center gap-2.5">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-line-strong border-t-ink" />
+          {label}
+        </span>
+      )}
     </div>
   );
 }

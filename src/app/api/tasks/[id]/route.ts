@@ -44,8 +44,9 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/tasks/[
   if (!set.length) throw new HttpError(400, "Nothing to update");
 
   const rows = await db().query(`update tasks set ${set.join(", ")} where id = $1 returning ${TASK_COLUMNS}`, vals);
-  // Finished, dropped or back to "to do": the focus timer running for this task stops.
-  if (rows[0] && b.status !== undefined && b.status !== "in_progress") await stopSprint(me.id, id);
+  // Finished, dropped or back to "to do": the focus timer running for this task stops
+  // (the timer of whoever does the task, also when a mentor moves it).
+  if (rows[0] && b.status !== undefined && b.status !== "in_progress") await stopSprint(task.assignee_id ?? me.id, id);
   // Reassigned to someone new → tell them.
   if (rows[0] && b.assignee_id && rows[0].assignee_id !== task.assignee_id) {
     after(safely(() => notifyTask(me, rows[0] as { assignee_id: string | null; title: string })));

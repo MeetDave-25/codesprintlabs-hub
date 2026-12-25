@@ -53,7 +53,7 @@ export default function LoginPage() {
       </p>
       <p className="mt-2 text-center text-sm text-muted">
         Forgot your password?{" "}
-        <a href={SITE.login} className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4">Reset it on the website</a>
+        <a href={SITE.contact} className="font-semibold text-ink underline decoration-lime decoration-2 underline-offset-4">Ask us to reset it</a>
       </p>
     </AuthCard>
   );

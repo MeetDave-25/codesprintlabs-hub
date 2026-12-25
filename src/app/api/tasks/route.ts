@@ -26,9 +26,10 @@ export const POST = handle(async (req: Request) => {
   const status = TASK_STATUSES.includes(String(b.status)) ? String(b.status) : "todo";
   const due = isDate(b.due_date) ? b.due_date : null;
   await assertNotFlooding("tasks", "created_by", me.id, 30, 600);
-  // Interns can only create tasks for themselves.
-  const assignee = isStaff(me) && b.assignee_id ? uuid(b.assignee_id, "assignee") : me.id;
-  if (assignee !== me.id) {
+  // Interns can only create tasks for themselves. Mentors/admins may leave a task unassigned (null).
+  let assignee: string | null = me.id;
+  if (isStaff(me) && b.assignee_id !== undefined) assignee = b.assignee_id ? uuid(b.assignee_id, "assignee") : null;
+  if (assignee && assignee !== me.id) {
     const [u] = await db()`select 1 from users where id = ${assignee} and status = 'approved'`;
     if (!u) throw new HttpError(400, "Assignee not found");
   }

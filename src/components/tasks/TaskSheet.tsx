@@ -17,7 +17,7 @@ export function TaskSheet({ task, onClose, onSaved }: { task: Task | null; onClo
   const [priority, setPriority] = useState<Priority>(task?.priority ?? "medium");
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? "todo");
   const [due, setDue] = useState(task?.due_date ?? "");
-  const [assignee, setAssignee] = useState(task?.assignee_id ?? me.id);
+  const [assignee, setAssignee] = useState(task ? (task.assignee_id ?? "") : me.id);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const canDelete = !!task && (isStaff || task.created_by === me.id);
@@ -47,6 +47,12 @@ export function TaskSheet({ task, onClose, onSaved }: { task: Task | null; onClo
     setError(null);
     const payload: Record<string, unknown> = { title, description, priority, status, due_date: due || null };
     if (isStaff) payload.assignee_id = assignee || null;
+    if (task) {
+      // Send only what was changed here, so saving never undoes someone else's change (or stops a timer).
+      const before: Record<string, unknown> = { ...task };
+      for (const k of Object.keys(payload)) if (payload[k] === (before[k] ?? null)) delete payload[k];
+      if (!Object.keys(payload).length) return onClose();
+    }
     try {
       const { task: saved } = task
         ? await api<{ task: Task }>(`/api/tasks/${task.id}`, { method: "PATCH", body: payload })
