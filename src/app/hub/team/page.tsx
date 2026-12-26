@@ -91,7 +91,7 @@ export default function TeamPage() {
                 ))}
               </ul>
               <p className="mt-2 text-xs text-muted">
-                Sprints need the hub open and that day&apos;s report sent (max {XP.maxSprints} XP a day). Tasks repeated from an earlier report, or only a word or two long, don&apos;t count. Tasks reviewed on codesprintlabs.com earn points there.
+                Reports need at least half an hour of work. Sprints need the hub open and that day&apos;s report sent (max {XP.maxSprints} XP a day). Tasks repeated from an earlier report, or only a word or two long, don&apos;t count. Tasks reviewed on codesprintlabs.com earn points there.
               </p>
             </div>
           </section>

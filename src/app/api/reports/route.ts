@@ -66,12 +66,18 @@ export const PUT = handle(async (req: Request) => {
   // no back-filling missed days, no editing or re-submitting afterwards.
   const [when] = await db()`
     select ${b.report_date}::date = (now() at time zone ${HUB_TZ})::date as today,
+           extract(epoch from (now() at time zone ${HUB_TZ}) - date_trunc('day', now() at time zone ${HUB_TZ}))::float8 / 3600 as passed,
            exists (select 1 from daily_reports where user_id = ${me.id} and report_date = ${b.report_date}::date) as existing,
            (select coalesce(sum(minutes), 0)::int from sprints
             where user_id = ${me.id}
               and (started_at at time zone ${HUB_TZ})::date = ${b.report_date}::date) as tracked`;
   if (!when.today) throw new HttpError(400, "Daily reports can only be submitted for today");
   if (when.existing) throw new HttpError(409, "You've already submitted today's report. It can't be changed.");
+  // Never more hours than today has had so far (rounded up to the next quarter hour, as the form counts).
+  const passed = Math.ceil((when.passed as number) * 4) / 4;
+  if (hours > passed) {
+    throw new HttpError(400, `Today is only ${passed} hours old, so you can't report ${hours}. Send the report when you're done for the day.`);
+  }
   // Hours without the focus timer count too: they just need a short note on what they were for.
   // (15 minutes of slack, so rounding never asks for a reason.)
   const selfReported = hours - (when.tracked as number) / 60;

@@ -207,7 +207,7 @@ function SprintSheet({ finished, onClose }: { finished: Sprint | null; onClose: 
           <p className={cn("mt-3 w-full rounded-2xl px-4 py-2.5 text-sm", mine.app_closed ? "bg-amber-100 text-amber-900" : "bg-cream-2 text-muted")}>
             {mine.app_closed
               ? "The hub was closed for too long, so this sprint earns no XP. Your minutes still count."
-              : `Keep the hub open. If it's closed for more than ${APP_CLOSED_MINUTES} minutes, this sprint earns no XP.`}
+              : `Keep the hub open. If it's closed for more than ${APP_CLOSED_MINUTES} minutes in total, this sprint earns no XP.`}
           </p>
           {paused === null && reason !== null ? (
             <form className="mt-5 w-full text-left" onSubmit={(e) => {

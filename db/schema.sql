@@ -194,6 +194,22 @@ create trigger daily_reports_touch before update on daily_reports
 drop trigger if exists tasks_touch on tasks;
 create trigger tasks_touch before update on tasks
   for each row execute function touch_updated_at();
+-- When a task was ticked off. Later edits don't move it, so XP earned for it stays on its day.
+alter table tasks add column if not exists done_at timestamptz;
+create or replace function stamp_done_at() returns trigger language plpgsql as $$
+begin
+  if new.status <> 'done' then
+    new.done_at := null;
+  elsif tg_op = 'UPDATE' and old.status = 'done' then
+    new.done_at := coalesce(old.done_at, old.updated_at);
+  else
+    new.done_at := now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists tasks_done_at on tasks;
+create trigger tasks_done_at before insert or update on tasks
+  for each row execute function stamp_done_at();
 drop trigger if exists messages_touch on messages;
 create trigger messages_touch before update on messages
   for each row execute function touch_updated_at();
@@ -347,6 +363,7 @@ alter table sprints add column if not exists break_seconds int not null default 
 -- When their hub was last open during the sprint, and whether it was closed too long to earn XP.
 alter table sprints add column if not exists seen_at timestamptz not null default now();
 alter table sprints add column if not exists app_closed boolean not null default false;
+alter table sprints add column if not exists closed_seconds int not null default 0; -- all the times it was closed, added up
 -- Why and when: seen by the person themself, mentors and admins only.
 create table if not exists sprint_breaks (
   id         uuid primary key default gen_random_uuid(),

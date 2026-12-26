@@ -57,19 +57,22 @@ export async function giveKudos(me: Profile, to: string, input: { emoji?: unknow
  *  - a task line counts once: short lines, repeats in the same report and lines from earlier reports don't
  *  - how many lines count grows with that day's focus time, so a long made-up list earns nothing extra
  *  - sprints earn XP only on days with a report, up to a daily limit, and only while the hub was open
+ *  - a report without real hours earns nothing and doesn't keep a streak going
  *  - giving kudos and the hub's own task board earn nothing
  */
 const SPRINT_POINTS = `(minutes / ${SPRINT_XP[0].minutes} * ${SPRINT_XP[0].xp} + case ${SPRINT_XP.slice(1)
   .map((s) => `when minutes % ${SPRINT_XP[0].minutes} >= ${s.minutes} then ${s.xp}`).join(" ")} else 0 end)`;
+/** When a task was ticked off. Tasks not touched since before `done_at` existed only have `updated_at`. */
+const DONE_AT = `coalesce(done_at, updated_at)`;
 const EVENTS = `t as (select (now() at time zone $1)::date as today),
      w as (select date_trunc('week', today)::date as ws, today from t),
      old_ev as (
        select user_id, 10 + 2 * least(coalesce(cardinality(completed), 0), 10) as xp, report_date as d from daily_reports
        union all
        select assignee_id, 15, d from (
-         select assignee_id, (updated_at at time zone $1)::date as d,
-                row_number() over (partition by assignee_id, (updated_at at time zone $1)::date order by updated_at) as n
-         from tasks where status = 'done' and assignee_id is not null) done where n <= 5
+         select assignee_id, (at at time zone $1)::date as d,
+                row_number() over (partition by assignee_id, (at at time zone $1)::date order by at) as n
+         from (select assignee_id, ${DONE_AT} as at from tasks where status = 'done' and assignee_id is not null) x) done where n <= 5
        union all
        select user_id, minutes / 5, (started_at at time zone $1)::date from sprints where minutes is not null
        union all
@@ -89,11 +92,11 @@ const EVENTS = `t as (select (now() at time zone $1)::date as today),
      ),
      counted as (
        select r.user_id, r.report_date as d, coalesce(f.xp, 0) as sprint_xp,
-              exists (select 1 from daily_reports y where y.user_id = r.user_id and y.report_date = r.report_date - 1) as on_streak,
+              exists (select 1 from daily_reports y where y.user_id = r.user_id and y.report_date = r.report_date - 1 and y.hours >= ${XP.minHours}) as on_streak,
               least((select count(*) from lines l where l.user_id = r.user_id and l.d = r.report_date),
                     ${XP.freeTasks} + coalesce(f.m, 0) / ${XP.taskMinutes})::int as tasks
        from daily_reports r left join day_focus f on f.user_id = r.user_id and f.d = r.report_date
-       where r.report_date >= '${XP.from}'
+       where r.report_date >= '${XP.from}' and r.hours >= ${XP.minHours}
      ),
      ev as (
        select user_id, xp, d from old_ev where d < '${XP.from}'
@@ -130,9 +133,9 @@ export async function loadGame(me: Profile) {
             coalesce(xp.xp, 0) as xp, coalesce(xp.week_xp, 0) as week_xp, coalesce(xp.last_week_xp, 0) as last_week_xp,
             (select count(*)::int from daily_reports r where r.user_id = u.id) as reports,
             (select coalesce(sum(r.hours), 0)::float8 from daily_reports r where r.user_id = u.id) as hours,
-            (select coalesce(array_agg(report_date::text order by report_date), '{}') from daily_reports r where r.user_id = u.id) as dates,
+            (select coalesce(array_agg(report_date::text order by report_date), '{}') from daily_reports r where r.user_id = u.id and r.hours >= ${XP.minHours}) as dates,
             ((select coalesce(sum(c.tasks), 0) from counted c where c.user_id = u.id)
-              + (select count(*) from tasks k where k.assignee_id = u.id and k.status = 'done' and (k.updated_at at time zone $1)::date < '${XP.from}'))::int as tasks_done,
+              + (select count(*) from tasks k where k.assignee_id = u.id and k.status = 'done' and (${DONE_AT} at time zone $1)::date < '${XP.from}'))::int as tasks_done,
             coalesce(f.focus_minutes, 0) as focus_minutes, coalesce(f.best_focus_day, 0) as best_focus_day,
             coalesce(f.sprints, 0) as sprints,
             (select count(distinct to_user)::int from kudos k where k.from_user = u.id) as kudos_given,

@@ -18,16 +18,23 @@ const WORKED = `least(planned_minutes, greatest(0,
 /** When a sprint that isn't paused runs out. */
 const ENDS_AT = `(started_at + planned_minutes * interval '1 minute' + break_seconds * interval '1 second')`;
 
-/** True once the hub was closed too long before `at` (SQL): the sprint then earns no XP. */
-const CLOSED_BY = (at: string) => `(app_closed or (paused_at is null and ${at} - seen_at > interval '${APP_CLOSED_MINUTES} minutes'))`;
+/** Seconds since the hub was last seen open, up to `at` (SQL). Under a minute is just the time between heartbeats. */
+const GAP = (at: string) => `(case when paused_at is null and ${at} - seen_at > interval '1 minute'
+  then round(extract(epoch from ${at} - seen_at))::int else 0 end)`;
+/**
+ * Adds the gap before `at` to the sprint's closed time (SQL assignments). All gaps count together, so opening
+ * the hub for a moment every few minutes doesn't help. Closed too long in total: the sprint earns no XP.
+ */
+const COUNT_GAP = (at: string) => `closed_seconds = closed_seconds + ${GAP(at)},
+  app_closed = (app_closed or closed_seconds + ${GAP(at)} > ${APP_CLOSED_MINUTES * 60})`;
 
 /**
- * This person has the hub open right now (called by the live stream every 25 s). A gap that is too
- * long marks their running sprint. Call it before finishDueSprints: that one judges the last gap.
+ * This person has the hub open right now (called by the live stream every 25 s). Time it was closed
+ * is added to their running sprint. Call it before finishDueSprints: that one judges the last gap.
  */
 export async function sprintSeen(userId: string) {
   await db().query(
-    `update sprints set app_closed = ${CLOSED_BY("now()")}, seen_at = now()
+    `update sprints set ${COUNT_GAP("now()")}, seen_at = now()
      where user_id = $1 and ended_at is null and paused_at is null and ${ENDS_AT} > now()`,
     [userId],
   );
@@ -40,10 +47,10 @@ export async function sprintSeen(userId: string) {
 export async function stopSprint(userId: string, taskId: string | null = null) {
   const rows = await db().query(
     `with s as (
-       select id, ${WORKED} as m, coalesce(paused_at, now()) as at, ${CLOSED_BY("now()")} as closed
+       select id, ${WORKED} as m, coalesce(paused_at, now()) as at
        from sprints where user_id = $1 and ended_at is null and ($2::uuid is null or task_id = $2)
      ), ended as (
-       update sprints set ended_at = s.at, minutes = s.m, paused_at = null, app_closed = s.closed from s where sprints.id = s.id and s.m >= 1
+       update sprints set ended_at = s.at, minutes = s.m, paused_at = null, ${COUNT_GAP("now()")} from s where sprints.id = s.id and s.m >= 1
        returning ${RETURNING}
      ), closed as (
        update sprint_breaks b set ended_at = now() from s where b.user_id = $1 and b.ended_at is null returning b.id
@@ -60,7 +67,7 @@ export async function stopSprint(userId: string, taskId: string | null = null) {
 export async function pauseSprint(userId: string, reason: string) {
   const rows = await db().query(
     `with s as (
-       update sprints set minutes = ${WORKED}, paused_at = now(), app_closed = ${CLOSED_BY("now()")}
+       update sprints set minutes = ${WORKED}, paused_at = now(), ${COUNT_GAP("now()")}
        where user_id = $1 and ended_at is null and paused_at is null returning ${RETURNING}
      ), b as (
        insert into sprint_breaks (user_id, sprint_id, reason) select user_id, id, $2 from s
@@ -93,7 +100,7 @@ export async function resumeSprint(userId: string) {
 export async function finishDueSprints() {
   const [done] = await Promise.all([
     db().query(
-      `update sprints set ended_at = ${ENDS_AT}, minutes = planned_minutes, app_closed = ${CLOSED_BY(ENDS_AT)}
+      `update sprints set ended_at = ${ENDS_AT}, minutes = planned_minutes, ${COUNT_GAP(ENDS_AT)}
        where ended_at is null and paused_at is null and ${ENDS_AT} <= now()
        returning user_id, label, minutes, app_closed`,
     ),

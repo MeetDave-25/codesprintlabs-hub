@@ -37,6 +37,8 @@ export const XP = {
   report: 5,
   /** Instead of `report`, when there was a report the day before too. */
   streakReport: 10,
+  /** A report with fewer hours than this earns nothing and doesn't keep a streak going. */
+  minHours: 0.5,
   task: 3,
   /** The first `fullDay` tasks earn `task` each; reporting more than that adds `bonus` once. */
   fullDay: 7,
@@ -58,7 +60,7 @@ export const SPRINT_XP = [
   { minutes: 25, xp: 10 },
 ] as const;
 
-/** A sprint earns nothing once the hub was closed for longer than this. */
+/** A sprint earns nothing once the hub was closed for longer than this, all gaps added up. */
 export const APP_CLOSED_MINUTES = 5;
 
 /** How XP is earned (also shown on the Team page and on codesprintlabs.com). */
