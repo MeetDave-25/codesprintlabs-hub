@@ -8,6 +8,7 @@ import { after } from "next/server";
 /**
  * GET ?from=YYYY-MM-DD&to=YYYY-MM-DD&user=<id>
  * Interns only ever get their own reports; mentors/admins can see everyone's.
+ * For one person, `total_hours` is the sum of all their reports, whatever the dates asked for.
  */
 export const GET = handle(async (req: Request) => {
   const me = await requireApproved();
@@ -18,7 +19,7 @@ export const GET = handle(async (req: Request) => {
   if (user && !UUID_RE.test(user)) throw new HttpError(400, "Invalid user");
   if (!isStaff(me)) user = me.id;
 
-  const rows = await db().query(
+  const listing = db().query(
     `select ${reportColumns("r")},
             (select count(*)::int from report_comments rc where rc.report_id = r.id) as comment_count
      from daily_reports r
@@ -29,7 +30,12 @@ export const GET = handle(async (req: Request) => {
      limit 500`,
     [user, from, to],
   );
-  return { reports: rows };
+  if (!user) return { reports: await listing };
+  const [rows, [sum]] = await Promise.all([
+    listing,
+    db()`select coalesce(sum(hours), 0)::float8 as total from daily_reports where user_id = ${user}`,
+  ]);
+  return { reports: rows, total_hours: sum.total as number };
 });
 
 /** Submit my report for today. Once in, it is locked (only an admin can delete it). */

@@ -40,6 +40,7 @@ function InternHome() {
   const today = localDate();
   const reportsUrl = `/api/reports?user=${me.id}&from=${addDays(today, -60)}`;
   const [reports, setReports] = useState<DailyReport[] | null>(() => cached<{ reports: DailyReport[] }>(reportsUrl)?.reports ?? null);
+  const [totalHours, setTotalHours] = useState(() => cached<{ total_hours?: number }>(reportsUrl)?.total_hours);
   const [tasks, setTasks] = useState<Task[] | null>(
     () => cached<{ tasks: Task[] }>("/api/tasks")?.tasks.filter((t) => t.assignee_id === me.id) ?? null,
   );
@@ -49,7 +50,10 @@ function InternHome() {
   const sprint = useSprint();
 
   useEffect(() => {
-    api<{ reports: DailyReport[] }>(reportsUrl).then((r) => setReports(r.reports));
+    api<{ reports: DailyReport[]; total_hours: number }>(reportsUrl).then((r) => {
+      setReports(r.reports);
+      setTotalHours(r.total_hours);
+    });
     api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
   }, [me.id, reportsUrl, live.reports, live.tasks]);
 
@@ -112,7 +116,10 @@ function InternHome() {
         <div className="grid grid-cols-2 gap-3 md:hidden">
           <Link href="/hub/reports" className="card-dark flex min-h-32 flex-col justify-between p-4 active:scale-[0.98]">
             <p className="text-[11px] font-semibold tracking-wide text-cream/50 uppercase">Hours · 7 days</p>
-            <p className="text-3xl font-bold tracking-tight">{weekHours.toFixed(1)}</p>
+            <div>
+              <p className="text-3xl font-bold tracking-tight">{weekHours.toFixed(1)}</p>
+              <p className="text-[12px] font-semibold text-lime">Total: {totalHours?.toFixed(1) ?? "—"} h</p>
+            </div>
             <div className="flex h-7 items-end gap-1" aria-hidden>
               {week.map((d) => {
                 const h = reports.find((r) => r.report_date === d)?.hours ?? 0;
@@ -159,6 +166,7 @@ function InternHome() {
             <div>
               <p className="text-xs font-semibold tracking-wide text-cream/50 uppercase">Hours · last 7 days</p>
               <p className="mt-2 text-4xl font-bold tracking-tight">{weekHours.toFixed(1)}</p>
+              <p className="mt-1 text-sm font-semibold text-lime">Total: {totalHours?.toFixed(1) ?? "—"} h</p>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold">
               <Flame size={15} className="text-orange-400" /> {days}-day streak

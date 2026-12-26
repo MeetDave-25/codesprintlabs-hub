@@ -15,6 +15,7 @@ export default function ReportsPage() {
   const { me, isAdmin, live } = useHub();
   const historyUrl = `/api/reports?user=${me.id}&from=${addDays(localDate(), -90)}`;
   const [reports, setReports] = useState<DailyReport[] | null>(() => cached<{ reports: DailyReport[] }>(historyUrl)?.reports ?? null);
+  const [totalHours, setTotalHours] = useState(() => cached<{ total_hours?: number }>(historyUrl)?.total_hours);
   const [tasks, setTasks] = useState<Task[]>(
     () => cached<{ tasks: Task[] }>("/api/tasks")?.tasks.filter((t) => t.assignee_id === me.id) ?? [],
   );
@@ -29,19 +30,26 @@ export default function ReportsPage() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(async () => {
-    const res = await api<{ reports: DailyReport[] }>(historyUrl);
+    const res = await api<{ reports: DailyReport[]; total_hours: number }>(historyUrl);
     setReports(res.reports);
+    setTotalHours(res.total_hours);
   }, [historyUrl]);
 
   useEffect(() => {
-    api<{ reports: DailyReport[] }>(historyUrl).then((r) => setReports(r.reports));
+    api<{ reports: DailyReport[]; total_hours: number }>(historyUrl).then((r) => {
+      setReports(r.reports);
+      setTotalHours(r.total_hours);
+    });
     api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
   }, [historyUrl, me.id]);
 
   // Live: keep history and my tasks fresh (without touching the form being edited).
   useEffect(() => {
     if (!live.reports) return;
-    api<{ reports: DailyReport[] }>(historyUrl).then((r) => setReports(r.reports));
+    api<{ reports: DailyReport[]; total_hours: number }>(historyUrl).then((r) => {
+      setReports(r.reports);
+      setTotalHours(r.total_hours);
+    });
   }, [live.reports, historyUrl]);
   useEffect(() => {
     if (!live.tasks) return;
@@ -95,12 +103,16 @@ export default function ReportsPage() {
         title={<>Log your <em>day.</em></>}
         subtitle={<span className="hidden sm:inline">Hours worked, what you finished, and what you dropped. Your mentor reviews every report.</span>}
         actions={
-          <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-max">
-            <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-ink px-4 py-2 whitespace-nowrap text-cream sm:block sm:py-2.5">
-              <div className="text-[11px] text-cream/50 uppercase">7 days</div>
-              <div className="text-lg font-bold text-lime">{sum(since(7)).toFixed(1)} h</div>
+          <div className="grid w-full grid-cols-3 gap-2 sm:w-auto sm:min-w-max">
+            <div className="rounded-2xl bg-ink px-3 py-2 whitespace-nowrap text-cream sm:px-4 sm:py-2.5">
+              <div className="text-[11px] text-cream/50 uppercase">Total</div>
+              <div className="text-lg font-bold text-lime">{totalHours?.toFixed(1) ?? "—"} h</div>
             </div>
-            <div className="flex items-baseline justify-between gap-3 rounded-2xl border border-line bg-paper px-4 py-2 whitespace-nowrap sm:block sm:py-2.5">
+            <div className="rounded-2xl border border-line bg-paper px-3 py-2 whitespace-nowrap sm:px-4 sm:py-2.5">
+              <div className="text-[11px] text-muted uppercase">7 days</div>
+              <div className="text-lg font-bold">{sum(since(7)).toFixed(1)} h</div>
+            </div>
+            <div className="rounded-2xl border border-line bg-paper px-3 py-2 whitespace-nowrap sm:px-4 sm:py-2.5">
               <div className="text-[11px] text-muted uppercase">30 days</div>
               <div className="text-lg font-bold">{sum(since(30)).toFixed(1)} h</div>
             </div>
