@@ -6,7 +6,7 @@ import { useHub } from "@/components/hub/HubContext";
 import { chime } from "@/components/hub/NotificationCenter";
 import { Alert, Avatar, Sheet } from "@/components/ui";
 import { api } from "@/lib/api-client";
-import { SPRINT_PRESETS } from "@/lib/gamify";
+import { APP_CLOSED_MINUTES, SPRINT_PRESETS, SPRINT_XP } from "@/lib/gamify";
 import type { Sprint } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -204,6 +204,11 @@ function SprintSheet({ finished, onClose }: { finished: Sprint | null; onClose: 
           ) : (
             <p className="mt-1 max-w-xs text-sm text-muted">Notifications can wait. The team can see you&apos;re heads-down.</p>
           )}
+          <p className={cn("mt-3 w-full rounded-2xl px-4 py-2.5 text-sm", mine.app_closed ? "bg-amber-100 text-amber-900" : "bg-cream-2 text-muted")}>
+            {mine.app_closed
+              ? "The hub was closed for too long, so this sprint earns no XP. Your minutes still count."
+              : `Keep the hub open. If it's closed for more than ${APP_CLOSED_MINUTES} minutes, this sprint earns no XP.`}
+          </p>
           {paused === null && reason !== null ? (
             <form className="mt-5 w-full text-left" onSubmit={(e) => {
               e.preventDefault();
@@ -252,7 +257,9 @@ function SprintSheet({ finished, onClose }: { finished: Sprint | null; onClose: 
             <div className="mb-5 rounded-3xl bg-lime p-5 text-center">
               <p className="text-4xl">🎉</p>
               <p className="mt-1 text-lg font-bold tracking-tight">{finished.planned_minutes} minutes of focus!</p>
-              <p className="text-sm text-ink/70">Take a 5-minute break, then go again.</p>
+              <p className="text-sm text-ink/70">
+                {finished.app_closed ? "The hub was closed for too long, so this one earns no XP." : "Take a 5-minute break, then go again."}
+              </p>
             </div>
           )}
           <label className="label" htmlFor="sprint-label">What are you working on?</label>
@@ -277,7 +284,8 @@ function SprintSheet({ finished, onClose }: { finished: Sprint | null; onClose: 
                 )}
               >
                 <span className="block text-xl font-bold tabular-nums">{m}</span>
-                <span className="text-xs opacity-70">min</span>
+                <span className="block text-xs opacity-70">min</span>
+                <span className="mt-1 block text-xs font-semibold">+{SPRINT_XP.find((s) => s.minutes <= m)?.xp ?? 0} XP</span>
               </button>
             ))}
           </div>
@@ -287,7 +295,7 @@ function SprintSheet({ finished, onClose }: { finished: Sprint | null; onClose: 
           </button>
           <p className="mt-3 text-center text-xs text-muted">
             Today: <b className="text-ink">{minutesLabel(tracked.minutes)}</b> focused in {tracked.count} sprint{tracked.count === 1 ? "" : "s"}.
-            Tracked time can fill in your daily report&apos;s hours.
+            XP is added when you send today&apos;s report. Keep the hub open while the timer runs.
           </p>
         </div>
       )}

@@ -9,7 +9,7 @@ export const GET = handle(async (req: Request) => {
   return { kudos: await listKudos(user) };
 });
 
-/** Give kudos: { to, emoji, message }. Up to 5 a day, never to yourself. */
+/** Give kudos: { to, emoji, message }. One a day, never to yourself. */
 export const POST = handle(async (req: Request) => {
   const me = await requireApproved();
   const b = await body(req);

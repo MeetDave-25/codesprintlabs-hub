@@ -1,6 +1,6 @@
 import { body, handle, HttpError, isDate, isStaff, requireApproved, str, uuid } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
-import { finishDueSprints, HUB_TZ, SPRINT_COLUMNS } from "@/lib/server/sprints";
+import { finishDueSprints, HUB_TZ, SPRINT_COLUMNS, sprintSeen } from "@/lib/server/sprints";
 
 /**
  * GET ?date=YYYY-MM-DD
@@ -8,6 +8,7 @@ import { finishDueSprints, HUB_TZ, SPRINT_COLUMNS } from "@/lib/server/sprints";
  */
 export const GET = handle(async (req: Request) => {
   const me = await requireApproved();
+  await sprintSeen(me.id);
   await finishDueSprints();
   const date = new URL(req.url).searchParams.get("date");
   const day = isDate(date) ? date : null;

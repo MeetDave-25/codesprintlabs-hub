@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { BADGES, KUDOS_EMOJI, KUDOS_PER_DAY as PER_DAY, type PlayerStats } from "../gamify";
+import { BADGES, KUDOS_EMOJI, KUDOS_MIN_CHARS, KUDOS_PER_DAY as PER_DAY, type PlayerStats, SPRINT_XP, XP } from "../gamify";
 import type { Kudos, Profile } from "../types";
 import { HttpError, isStaff, str } from "./auth";
 import { db } from "./db";
@@ -22,13 +22,16 @@ export async function listKudos(user: string | null = null): Promise<Kudos[]> {
   return rows as Kudos[];
 }
 
-/** Give kudos. Up to 5 a day, never to yourself. */
+/** Give kudos: one a day, never to yourself. */
 export async function giveKudos(me: Profile, to: string, input: { emoji?: unknown; message?: unknown }): Promise<Kudos> {
   if (to === me.id) throw new HttpError(400, "Kudos are for your teammates 🙂");
   if (typeof input.emoji !== "string" || !(KUDOS_EMOJI as readonly string[]).includes(input.emoji)) {
     throw new HttpError(400, "Pick an emoji");
   }
   const message = str(input.message, "Message", { required: true, max: 280 });
+  if (message.replace(/\s+/g, " ").length < KUDOS_MIN_CHARS) {
+    throw new HttpError(400, `Say what they helped you with (at least ${KUDOS_MIN_CHARS} letters)`);
+  }
   const [target] = await db()`select id from users where id = ${to} and status = 'approved'`;
   if (!target) throw new HttpError(404, "Teammate not found");
   // One transaction, locked per giver: many requests at once still can't go past the daily limit.
@@ -38,33 +41,35 @@ export async function giveKudos(me: Profile, to: string, input: { emoji?: unknow
     sql`
       insert into kudos (from_user, to_user, emoji, message)
       select ${me.id}, ${to}, ${input.emoji}, ${message}
-      where (select count(*) from kudos where from_user = ${me.id} and created_at > now() - interval '1 day') < ${PER_DAY}
+      where (select count(*) from kudos where from_user = ${me.id} and created_at >= date_trunc('day', now() at time zone ${HUB_TZ}) at time zone ${HUB_TZ}) < ${PER_DAY}
       returning id, from_user, to_user, emoji, message, created_at`,
   ]);
   const k = inserted[0];
-  if (!k) throw new HttpError(429, `You can give ${PER_DAY} kudos a day. Try again tomorrow.`);
+  if (!k) throw new HttpError(429, "You can give one kudos a day. Try again tomorrow.");
   after(safely(() => notifyKudos(me, to, input.emoji as string, message)));
   return k as Kudos;
 }
 
 /**
- * XP, streaks and badges for everyone, worked out from what they actually did
- * (reports, finished tasks, focus sprints, kudos), so nothing can drift out of sync.
- * Weeks start on Monday in the team's time zone.
+ * Everything that earns XP, one row each: `ev` (user_id, xp, d). $1 is the team's time zone.
+ * Amounts and limits are in lib/gamify. Work before XP.from keeps the old amounts (`old_ev`).
+ * What closes the easy ways to get free points:
+ *  - a task line counts once: short lines, repeats in the same report and lines from earlier reports don't
+ *  - how many lines count grows with that day's focus time, so a long made-up list earns nothing extra
+ *  - sprints earn XP only on days with a report, up to a daily limit, and only while the hub was open
+ *  - giving kudos and the hub's own task board earn nothing
  */
-export async function loadGame(me: Profile) {
-  const staff = isStaff(me);
-  const rows = await db().query(
-    `with t as (select (now() at time zone $1)::date as today),
+const SPRINT_POINTS = `(minutes / ${SPRINT_XP[0].minutes} * ${SPRINT_XP[0].xp} + case ${SPRINT_XP.slice(1)
+  .map((s) => `when minutes % ${SPRINT_XP[0].minutes} >= ${s.minutes} then ${s.xp}`).join(" ")} else 0 end)`;
+const EVENTS = `t as (select (now() at time zone $1)::date as today),
      w as (select date_trunc('week', today)::date as ws, today from t),
-     ev as (
+     old_ev as (
        select user_id, 10 + 2 * least(coalesce(cardinality(completed), 0), 10) as xp, report_date as d from daily_reports
        union all
        select assignee_id, 15, d from (
          select assignee_id, (updated_at at time zone $1)::date as d,
                 row_number() over (partition by assignee_id, (updated_at at time zone $1)::date order by updated_at) as n
-         from tasks where status = 'done' and assignee_id is not null) done
-       where n <= 5 -- XP for at most 5 finished tasks a day, so nobody farms it with tiny tasks
+         from tasks where status = 'done' and assignee_id is not null) done where n <= 5
        union all
        select user_id, minutes / 5, (started_at at time zone $1)::date from sprints where minutes is not null
        union all
@@ -72,6 +77,43 @@ export async function loadGame(me: Profile) {
        union all
        select from_user, 2, (created_at at time zone $1)::date from kudos
      ),
+     day_focus as (
+       select user_id, (started_at at time zone $1)::date as d, sum(minutes)::int as m, sum(${SPRINT_POINTS})::int as xp
+       from sprints where minutes is not null and not app_closed group by 1, 2
+     ),
+     lines as ( -- each different line once, on the first day it was reported
+       select user_id, line, min(report_date) as d from (
+         select r.user_id, r.report_date, trim(regexp_replace(lower(c), '[[:space:][:punct:]]+', ' ', 'g')) as line
+         from daily_reports r, unnest(r.completed) c) x
+       where char_length(line) >= ${XP.taskChars} group by 1, 2
+     ),
+     counted as (
+       select r.user_id, r.report_date as d, coalesce(f.xp, 0) as sprint_xp,
+              exists (select 1 from daily_reports y where y.user_id = r.user_id and y.report_date = r.report_date - 1) as on_streak,
+              least((select count(*) from lines l where l.user_id = r.user_id and l.d = r.report_date),
+                    ${XP.freeTasks} + coalesce(f.m, 0) / ${XP.taskMinutes})::int as tasks
+       from daily_reports r left join day_focus f on f.user_id = r.user_id and f.d = r.report_date
+       where r.report_date >= '${XP.from}'
+     ),
+     ev as (
+       select user_id, xp, d from old_ev where d < '${XP.from}'
+       union all
+       select user_id, case when on_streak then ${XP.streakReport} else ${XP.report} end
+              + ${XP.task} * least(tasks, ${XP.fullDay}) + case when tasks > ${XP.fullDay} then ${XP.bonus} else 0 end
+              + least(sprint_xp, ${XP.maxSprints}), d from counted
+       union all
+       select to_user, ${XP.kudos}, d from (select to_user, (created_at at time zone $1)::date as d from kudos) k where d >= '${XP.from}'
+     )`;
+
+/**
+ * XP, streaks and badges for everyone, worked out from what they actually did
+ * (reports, focus sprints, kudos), so nothing can drift out of sync.
+ * Weeks start on Monday in the team's time zone.
+ */
+export async function loadGame(me: Profile) {
+  const staff = isStaff(me);
+  const rows = await db().query(
+    `with ${EVENTS},
      xp as (
        select user_id, sum(xp)::int as xp,
               coalesce(sum(xp) filter (where d >= w.ws), 0)::int as week_xp,
@@ -80,7 +122,7 @@ export async function loadGame(me: Profile) {
      ),
      focus as (
        select user_id, sum(m)::int as focus_minutes, max(m)::int as best_focus_day, sum(n)::int as sprints
-       from (select user_id, (started_at at time zone $1)::date, sum(minutes) as m, count(*) filter (where ended_at is not null) as n
+       from (select user_id, (started_at at time zone $1)::date, sum(minutes) as m, count(*) filter (where ended_at is not null and minutes >= 25) as n
              from sprints where minutes is not null group by 1, 2) x
        group by user_id
      )
@@ -89,11 +131,12 @@ export async function loadGame(me: Profile) {
             (select count(*)::int from daily_reports r where r.user_id = u.id) as reports,
             (select coalesce(sum(r.hours), 0)::float8 from daily_reports r where r.user_id = u.id) as hours,
             (select coalesce(array_agg(report_date::text order by report_date), '{}') from daily_reports r where r.user_id = u.id) as dates,
-            (select count(*)::int from tasks k where k.assignee_id = u.id and k.status = 'done') as tasks_done,
+            ((select coalesce(sum(c.tasks), 0) from counted c where c.user_id = u.id)
+              + (select count(*) from tasks k where k.assignee_id = u.id and k.status = 'done' and (k.updated_at at time zone $1)::date < '${XP.from}'))::int as tasks_done,
             coalesce(f.focus_minutes, 0) as focus_minutes, coalesce(f.best_focus_day, 0) as best_focus_day,
             coalesce(f.sprints, 0) as sprints,
-            (select count(*)::int from kudos k where k.from_user = u.id) as kudos_given,
-            (select count(*)::int from kudos k where k.to_user = u.id) as kudos_received,
+            (select count(distinct to_user)::int from kudos k where k.from_user = u.id) as kudos_given,
+            (select count(distinct from_user)::int from kudos k where k.to_user = u.id) as kudos_received,
             (select today::text from t) as today, (select ws::text from w) as week_start
      from users u left join xp on xp.user_id = u.id left join focus f on f.user_id = u.id
      where u.status = 'approved'`,

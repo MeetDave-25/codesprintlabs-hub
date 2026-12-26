@@ -1,6 +1,7 @@
 import { handle, requireApproved } from "@/lib/server/auth";
 import { CAN_SEE_CHANNEL, MESSAGE_COLUMNS } from "@/lib/server/chat";
 import { db } from "@/lib/server/db";
+import { sprintSeen } from "@/lib/server/sprints";
 
 /**
  * Polling endpoint for "live" chat: every message created, edited or deleted
@@ -8,6 +9,7 @@ import { db } from "@/lib/server/db";
  */
 export const GET = handle(async (req: Request) => {
   const me = await requireApproved();
+  await sprintSeen(me.id).catch(() => {}); // the hub is open, just without the live stream
   const since = new URL(req.url).searchParams.get("since");
   const [{ now }] = await db()`select now() as now`;
   if (!since || Number.isNaN(Date.parse(since))) return { messages: [], now };

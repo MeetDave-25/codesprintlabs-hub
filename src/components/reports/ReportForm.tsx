@@ -244,7 +244,7 @@ export function ReportForm({
       )}
 
       <Field id="completed" icon={<CircleCheck size={17} className="text-green-600" />} label="Tasks completed"
-        hint="One task per line" value={form.completed} onChange={set("completed")}
+        hint="One task per line. Each new, clear task earns XP; repeats don't." value={form.completed} onChange={set("completed")}
         placeholder={"Built login page UI\nFixed navbar bug on mobile"} />
       <Field id="in_progress" icon={<CircleDashed size={17} className="text-cyan-600" />} label="In progress / next"
         hint="One task per line" value={form.in_progress} onChange={set("in_progress")} placeholder="Connecting signup form to API" />

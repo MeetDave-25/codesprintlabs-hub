@@ -2,7 +2,7 @@ import { Client } from "@neondatabase/serverless";
 import { HttpError, requireApproved } from "@/lib/server/auth";
 import { CAN_SEE_CHANNEL, MESSAGE_COLUMNS } from "@/lib/server/chat";
 import { db } from "@/lib/server/db";
-import { finishDueSprints } from "@/lib/server/sprints";
+import { finishDueSprints, sprintSeen } from "@/lib/server/sprints";
 
 /**
  * Real-time stream (Server-Sent Events). The database announces every change on
@@ -77,7 +77,8 @@ export async function GET(req: Request) {
         const now = new Date().toISOString();
         const online = await presence(userId).catch(() => null);
         send(online ? { t, now, online } : { t, now });
-        finishDueSprints().catch(() => {}); // timers that ran out while nobody was looking
+        // Hub open = my running sprint keeps earning XP.
+        sprintSeen(userId).catch(() => {}).then(finishDueSprints).catch(() => {}); // timers that ran out while nobody was looking
       };
       const heartbeat = setInterval(() => {
         queue = queue.then(() => tick("tick")).catch(() => {});

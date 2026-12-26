@@ -8,7 +8,7 @@ import { GiveKudosSheet, KudosCard } from "@/components/team/Kudos";
 import { Leaderboard, LevelCard } from "@/components/team/Progress";
 import { useGame, useKudos } from "@/components/team/useGame";
 import { Avatar, PageHeader, Segmented, Spinner } from "@/components/ui";
-import { BADGES, levelFor, XP_RULES } from "@/lib/gamify";
+import { BADGES, levelFor, XP, XP_RULES } from "@/lib/gamify";
 
 export default function TeamPage() {
   const { me, profileMap, isStaff } = useHub();
@@ -28,7 +28,7 @@ export default function TeamPage() {
       <PageHeader
         eyebrow="Team"
         title={<>Ship together, <em>level up.</em></>}
-        subtitle="XP, streaks and badges come from your reports, tasks, focus sprints and kudos."
+        subtitle="XP, streaks and badges come from your daily reports, focus sprints and kudos."
         actions={
           <button className="btn-primary" onClick={() => setGiving(true)}>
             <Heart size={16} /> Give kudos
@@ -90,6 +90,9 @@ export default function TeamPage() {
                   <li key={r.label} className="flex justify-between gap-3"><span>{r.label}</span><b className="text-ink">{r.xp}</b></li>
                 ))}
               </ul>
+              <p className="mt-2 text-xs text-muted">
+                Sprints need the hub open and that day&apos;s report sent (max {XP.maxSprints} XP a day). Tasks repeated from an earlier report, or only a word or two long, don&apos;t count. Tasks reviewed on codesprintlabs.com earn points there.
+              </p>
             </div>
           </section>
         </div>

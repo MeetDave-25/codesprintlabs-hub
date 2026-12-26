@@ -344,6 +344,9 @@ create index if not exists sprints_task_idx on sprints (task_id) where task_id i
 -- end moves by that much. "minutes" is saved at each break, so work before it counts at once.
 alter table sprints add column if not exists paused_at timestamptz;
 alter table sprints add column if not exists break_seconds int not null default 0;
+-- When their hub was last open during the sprint, and whether it was closed too long to earn XP.
+alter table sprints add column if not exists seen_at timestamptz not null default now();
+alter table sprints add column if not exists app_closed boolean not null default false;
 -- Why and when: seen by the person themself, mentors and admins only.
 create table if not exists sprint_breaks (
   id         uuid primary key default gen_random_uuid(),

@@ -1,20 +1,25 @@
 "use client";
 
-import { Heart } from "lucide-react";
+import { Heart, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { Alert, Avatar, Sheet } from "@/components/ui";
 import { api } from "@/lib/api-client";
-import { KUDOS_EMOJI, KUDOS_PER_DAY } from "@/lib/gamify";
+import { KUDOS_EMOJI, KUDOS_MIN_CHARS } from "@/lib/gamify";
 import type { Kudos } from "@/lib/types";
 import { cn, formatDate } from "@/lib/utils";
 
 /** One kudos card: "🙌 Asha → Ravi: thanks for…" */
 export function KudosCard({ k, compact }: { k: Kudos; compact?: boolean }) {
-  const { profileMap, me } = useHub();
+  const { profileMap, me, isStaff } = useHub();
   const from = profileMap.get(k.from_user);
   const to = profileMap.get(k.to_user);
   const name = (id: string, p?: { full_name: string }) => (id === me.id ? "You" : p?.full_name ?? "Someone");
+  async function remove() {
+    if (!confirm("Remove these kudos? The XP they gave goes away too.")) return;
+    // The wall refreshes by itself (live update).
+    await api(`/api/kudos/${k.id}`, { method: "DELETE" }).catch((err: Error) => alert(err.message));
+  }
   return (
     <article className={cn("rounded-3xl border border-line bg-paper", compact ? "p-3.5" : "p-4")}>
       <div className="flex items-start gap-2.5">
@@ -30,12 +35,15 @@ export function KudosCard({ k, compact }: { k: Kudos; compact?: boolean }) {
           <p className={cn("mt-1 leading-relaxed break-words", compact ? "line-clamp-2 text-sm" : "text-[15px]")}>{k.message}</p>
           {!compact && <time className="mt-1 block text-xs text-faint">{formatDate(k.created_at.slice(0, 10))}</time>}
         </div>
+        {isStaff && !compact && (
+          <button type="button" className="icon-btn -mt-1 -mr-1 shrink-0 text-muted" onClick={remove} aria-label="Remove kudos" title="Remove kudos"><Trash2 size={16} /></button>
+        )}
       </div>
     </article>
   );
 }
 
-/** Give a teammate kudos (emoji + short message). They get a notification and XP. */
+/** Give a teammate kudos (emoji + short message). They get a notification, and XP. */
 export function GiveKudosSheet({ onClose, to: preset }: { onClose: () => void; to?: string }) {
   const { profiles, me } = useHub();
   const people = profiles.filter((p) => p.status === "approved" && p.id !== me.id);
@@ -66,7 +74,7 @@ export function GiveKudosSheet({ onClose, to: preset }: { onClose: () => void; t
         <div className="py-6 text-center">
           <p className="text-5xl">{emoji}</p>
           <p className="mt-3 text-lg font-bold tracking-tight">Kudos sent to {target?.full_name}!</p>
-          <p className="mt-1 text-sm text-muted">They&apos;ll get a notification. You both earned XP.</p>
+          <p className="mt-1 text-sm text-muted">They&apos;ll get a notification.</p>
           <button className="btn-primary mt-6 w-full" onClick={onClose}>Done</button>
         </div>
       ) : (
@@ -76,7 +84,7 @@ export function GiveKudosSheet({ onClose, to: preset }: { onClose: () => void; t
             send();
           }}
         >
-          <label className="label" htmlFor="kudos-to">Who helped or impressed you?</label>
+          <label className="label" htmlFor="kudos-to">Who helped you with your work?</label>
           <select id="kudos-to" className="input" value={to} onChange={(e) => setTo(e.target.value)} required>
             <option value="" disabled>Pick a teammate</option>
             {people.map((p) => (
@@ -95,13 +103,13 @@ export function GiveKudosSheet({ onClose, to: preset }: { onClose: () => void; t
             ))}
           </div>
 
-          <label className="label mt-4" htmlFor="kudos-msg">Say thanks</label>
-          <textarea id="kudos-msg" className="input min-h-24" maxLength={280} required value={message}
+          <label className="label mt-4" htmlFor="kudos-msg">What did they help you with?</label>
+          <textarea id="kudos-msg" className="input min-h-24" maxLength={280} required minLength={KUDOS_MIN_CHARS} value={message}
             onChange={(e) => setMessage(e.target.value)} placeholder="Thanks for helping me debug the login API today!" />
-          <p className="hint text-right">{message.length}/280 · up to {KUDOS_PER_DAY} a day · everyone can see kudos</p>
+          <p className="hint text-right">{message.length}/280 · one a day, only for work · everyone can see it</p>
 
           {error && <Alert tone="error" className="mt-3">{error}</Alert>}
-          <button className="btn-primary mt-4 w-full" disabled={busy || !to || !message.trim()}>
+          <button className="btn-primary mt-4 w-full" disabled={busy || !to || message.trim().length < KUDOS_MIN_CHARS}>
             <Heart size={16} /> Send kudos
           </button>
         </form>

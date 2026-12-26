@@ -6,8 +6,8 @@ A Slack-style workspace for CodeSprintLabs interns and mentors:
 - **Channels and DMs**: real-time team chat. Messages show up instantly, with unread dots, edit/delete, links, emoji reactions, threaded replies, `@mentions`, and green "online" dots. Only mentors and admins can start posts in `#announcements`; everyone can react and reply in threads.
 - **Sprint Mode**: a focus timer (25, 50 or 90 minutes, with a label). The team sees who is "Sprinting now", tracked time can fill in the report's hours, and mentors compare tracked with reported hours.
 - **Team Pulse**: an optional mood (😫 to 🤩) and confidence (1–5) with each daily report. Mentors get a 7-day heatmap and a heads-up when someone has 3 rough days in a row.
-- **Kudos**: thank a teammate with an emoji and a short message (up to 5 a day). They get a notification, and kudos show on the Team page.
-- **XP, levels and badges**: XP from reports, finished tasks, focus sprints and kudos, plus streaks, 9 badges, a weekly leaderboard (interns) and "Shipper of the week".
+- **Kudos**: thank a teammate with an emoji and a short message (one a day, at least 20 letters about their work; mentors and admins can remove one). They get a notification, and kudos show on the Team page.
+- **XP, levels and badges**: XP from daily reports, focus sprints and kudos, plus streaks, 9 badges, a weekly leaderboard (interns) and "Shipper of the week".
 - **Task board**: To do, In progress, Done, and Removed columns, with drag and drop. Mentors assign tasks; interns move their own.
 - **Mentor dashboard**: hours per intern (reported and tracked), who is missing today's report, Team Pulse, blockers, report feedback/comments, and CSV export.
 - **Members**: sign-in uses codesprintlabs.com accounts. Admins see every website enrollment and its hub status, and can block, unblock, or change roles.
@@ -68,7 +68,7 @@ Push needs a VAPID key pair in `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (make 
 - **Mentions** are stored as `<@user-id>` in the message text, so they survive renames. The composer turns `@Full Name` into that on send. Mentioned people, and people already in a thread, get a "Replies & mentions" notification.
 - **Presence:** each open hub refreshes `presence.last_seen` through the live stream's heartbeat (every 25 s). Anyone seen in the last 70 s counts as online.
 - **Sprints:** one running sprint per person. A sprint that runs out is finished by the server, at full length, on the next heartbeat or request, and its owner gets a notification. Stopping early keeps the minutes so far. Under 1 minute is discarded. Days are counted in `HUB_TIMEZONE` (default `Asia/Kolkata`).
-- **XP** (`/api/gamification`) is calculated from what people actually did, so it can't drift: report 10 + 2 per completed item (max 30), task done 15, sprint 1 per 5 minutes, kudos received 10, kudos given 2. Weeks start on Monday. Levels and badges are listed in `src/lib/gamify.ts`.
+- **XP** (`/api/gamification`) is calculated from what people actually did, so it can't drift: from 27 Dec 2026 (earlier work keeps its old XP): report 5, or 10 on a streak, + 3 per new task for the first 7 and +10 once for more than 7 (2 tasks count, plus 1 per 30 focused minutes); sprints of 25/50/90 minutes 10/20/30 on days with a report (60 a day at most, none if the hub was closed over 5 minutes); kudos received 5. Giving kudos and the hub's own task board earn nothing. Amounts are in `XP` in `src/lib/gamify.ts`; the query is `EVENTS` in `src/lib/server/team.ts`. Weeks start on Monday. Levels and badges are listed in `src/lib/gamify.ts`.
 
 ## Installable app (PWA)
 

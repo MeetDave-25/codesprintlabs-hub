@@ -159,10 +159,11 @@ export async function notifyKudos(me: Profile, toUser: string, emoji: string, me
 }
 
 /** Sprint finished (sent by whoever ends it, so it also reaches a closed laptop's phone). */
-export async function notifySprintDone(userId: string, label: string, minutes: number) {
+export async function notifySprintDone(userId: string, label: string, minutes: number, appClosed = false) {
   await pushTo([userId], null, {
     title: `⏱ Sprint done: ${minutes} min of focus`,
-    body: label ? `“${label}” — nice work. Take a short break.` : "Nice work. Take a short break.",
+    body: appClosed ? "The hub was closed for too long, so this one earns no XP. The minutes still count."
+      : label ? `“${label}” — nice work. Take a short break.` : "Nice work. Take a short break.",
     url: "/hub",
     tag: "sprint",
   });

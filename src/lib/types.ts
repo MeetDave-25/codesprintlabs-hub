@@ -106,6 +106,8 @@ export interface Sprint {
   paused_at: string | null;
   /** Finished breaks, in seconds: the sprint ends that much later. */
   break_seconds: number;
+  /** The hub was closed for too long while it ran: no XP (the minutes still count). */
+  app_closed?: boolean;
   /** Why they're on a break: only for the person themself, mentors and admins. */
   break_reason?: string | null;
 }
