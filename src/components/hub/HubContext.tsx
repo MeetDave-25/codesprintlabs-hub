@@ -175,6 +175,7 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
     let failures = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const bumpTimers: Partial<Record<LiveKind, ReturnType<typeof setTimeout>>> = {};
+    const waiting = new Set<LiveKind>(); // changed while this tab was in the background
 
     function dispatch(m: Message) {
       if (seen.current.get(m.id) === m.updated_at) return; // duplicate from catch-up overlap
@@ -197,6 +198,11 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
     }
 
     function bump(kind: LiveKind) {
+      // Nobody is looking: re-fetch once when the tab is opened again, not on every change.
+      if (document.visibilityState !== "visible") {
+        waiting.add(kind);
+        return;
+      }
       // Coalesce bursts (e.g. a report insert also posts a message) into one re-fetch.
       clearTimeout(bumpTimers[kind]);
       bumpTimers[kind] = setTimeout(() => {
@@ -264,7 +270,10 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
 
     // Phones suspend background tabs: reconnect as soon as the hub is visible again.
     const onVisible = () => {
-      if (document.visibilityState === "visible" && !connected) connect();
+      if (document.visibilityState !== "visible") return;
+      if (!connected) connect();
+      waiting.forEach(bump);
+      waiting.clear();
     };
     document.addEventListener("visibilitychange", onVisible);
     connect();

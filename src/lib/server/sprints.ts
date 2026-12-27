@@ -35,7 +35,8 @@ const COUNT_GAP = (at: string) => `closed_seconds = closed_seconds + ${GAP(at)},
 export async function sprintSeen(userId: string) {
   await db().query(
     `update sprints set ${COUNT_GAP("now()")}, seen_at = now()
-     where user_id = $1 and ended_at is null and paused_at is null and ${ENDS_AT} > now()`,
+     where user_id = $1 and ended_at is null and paused_at is null and ${ENDS_AT} > now()
+       and seen_at < now() - interval '15 seconds'`, // several tabs or devices: one write is enough
     [userId],
   );
 }

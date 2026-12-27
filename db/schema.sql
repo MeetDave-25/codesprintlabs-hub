@@ -305,9 +305,6 @@ drop trigger if exists messages_reply_bump on messages;
 create trigger messages_reply_bump after insert or update of deleted_at on messages
   for each row when (new.parent_id is not null) execute function bump_message();
 
-drop trigger if exists sprints_notify on sprints;
-create trigger sprints_notify after insert or update or delete on sprints
-  for each row execute function notify_kind('sprints');
 drop trigger if exists kudos_notify on kudos;
 create trigger kudos_notify after insert or delete on kudos
   for each row execute function notify_kind('kudos');
@@ -364,6 +361,18 @@ alter table sprints add column if not exists break_seconds int not null default 
 alter table sprints add column if not exists seen_at timestamptz not null default now();
 alter table sprints add column if not exists app_closed boolean not null default false;
 alter table sprints add column if not exists closed_seconds int not null default 0; -- all the times it was closed, added up
+-- Sprints: only changes people can see. seen_at / closed_seconds are refreshed all the time by every
+-- open hub; announcing those would make every hub re-fetch, over and over.
+drop trigger if exists sprints_notify on sprints;
+drop trigger if exists sprints_notify_insdel on sprints;
+create trigger sprints_notify_insdel after insert or delete on sprints
+  for each row execute function notify_kind('sprints');
+drop trigger if exists sprints_notify_upd on sprints;
+create trigger sprints_notify_upd after update on sprints
+  for each row when (
+    (old.label, old.planned_minutes, old.started_at, old.ended_at, old.minutes, old.task_id, old.paused_at, old.break_seconds, old.app_closed)
+    is distinct from (new.label, new.planned_minutes, new.started_at, new.ended_at, new.minutes, new.task_id, new.paused_at, new.break_seconds, new.app_closed)
+  ) execute function notify_kind('sprints');
 -- Why and when: seen by the person themself, mentors and admins only.
 create table if not exists sprint_breaks (
   id         uuid primary key default gen_random_uuid(),

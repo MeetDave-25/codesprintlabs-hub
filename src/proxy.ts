@@ -49,5 +49,12 @@ function sameOrigin(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/hub/:path*", "/login", "/signup"],
+  matcher: [
+    // Browsers send Origin with every change (POST/PUT/PATCH/DELETE) but not when the hub just reads its own
+    // API, so the many reads skip this function (each run counts toward the hosting limits).
+    { source: "/api/:path*", has: [{ type: "header", key: "origin" }] },
+    "/hub/:path*",
+    "/login",
+    "/signup",
+  ],
 };

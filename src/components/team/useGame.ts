@@ -14,7 +14,10 @@ export interface Game {
   week_start: string | null;
 }
 
-/** XP, streaks, badges and the leaderboard: re-fetched whenever anything that earns XP changes. */
+/**
+ * XP, streaks, badges and the leaderboard: re-fetched when a report or kudos arrives. Sprints start, pause
+ * and stop all day and only count with that day's report, so they wait for the next time a page opens.
+ */
 export function useGame() {
   const { live } = useHub();
   const [game, setGame] = useState<Game | null>(() => cached<Game>("/api/gamification") ?? null);
@@ -24,7 +27,7 @@ export function useGame() {
     return () => {
       cancelled = true;
     };
-  }, [live.reports, live.tasks, live.sprints, live.kudos]);
+  }, [live.reports, live.kudos]);
   return game;
 }
 
