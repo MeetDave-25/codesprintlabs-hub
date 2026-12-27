@@ -6,6 +6,7 @@ import { useHub } from "@/components/hub/HubContext";
 import { Avatar } from "@/components/ui";
 import { BADGES, levelFor } from "@/lib/gamify";
 import { cn } from "@/lib/utils";
+import type { PointsRow } from "@/lib/work";
 import type { Player } from "./useGame";
 
 /** Level, XP bar, streak and badges for one person. */
@@ -84,6 +85,50 @@ export function Leaderboard({ players, mode, limit }: { players: Player[]; mode:
                 <span className="block text-[10px] font-semibold text-muted uppercase">XP</span>
               </span>
             </Link>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Interns ranked by task points from codesprintlabs.com. People who never opened the hub are listed too. */
+export function PointsBoard({ rows, mode }: { rows: PointsRow[]; mode: "week" | "all" }) {
+  const week = mode === "week";
+  const ranked = rows
+    .map((r) => ({ ...r, score: week ? r.weekPoints : r.points, n: week ? r.weekTasks : r.tasks, place: week ? r.weekRank : r.rank }))
+    .filter((r) => r.score > 0)
+    .sort((a, b) => a.place - b.place || a.name.localeCompare(b.name));
+  if (!ranked.length) {
+    return <p className="px-4 py-6 text-center text-sm text-muted">{week ? "No tasks approved this week yet." : "No task points yet."}</p>;
+  }
+  return (
+    <ol className="divide-y divide-line">
+      {ranked.map((r) => {
+        const cls = cn("flex items-center gap-3 px-3 py-2.5", r.me && "bg-lime-soft/60");
+        const row = (
+          <>
+            <span className={cn("grid h-7 w-7 shrink-0 place-items-center text-xs font-bold", r.place <= 3 ? "text-xl" : "text-muted")}>
+              {["🥇", "🥈", "🥉"][r.place - 1] ?? r.place}
+            </span>
+            <Avatar profile={{ full_name: r.name, avatar_color: r.color ?? "#6a45f5" }} size={34} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{r.name}{r.me ? " (you)" : ""}</span>
+              <span className="block truncate text-xs text-muted">{r.n} task{r.n === 1 ? "" : "s"} approved</span>
+            </span>
+            <span className="text-right">
+              <span className="block text-sm font-bold tabular-nums">{r.score}</span>
+              <span className="block text-[10px] font-semibold text-muted uppercase">Points</span>
+            </span>
+          </>
+        );
+        return (
+          <li key={r.id}>
+            {r.hubId ? (
+              <Link href={`/hub/interns/${r.hubId}`} className={cn(cls, "transition hover:bg-cream-2/60")}>{row}</Link>
+            ) : (
+              <div className={cls}>{row}</div>
+            )}
           </li>
         );
       })}

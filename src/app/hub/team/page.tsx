@@ -5,8 +5,8 @@ import { useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { SprintingNow, useSprint } from "@/components/sprint/Sprint";
 import { GiveKudosSheet, KudosCard } from "@/components/team/Kudos";
-import { Leaderboard, LevelCard } from "@/components/team/Progress";
-import { useGame, useKudos } from "@/components/team/useGame";
+import { Leaderboard, LevelCard, PointsBoard } from "@/components/team/Progress";
+import { useGame, useKudos, usePoints } from "@/components/team/useGame";
 import { Avatar, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { BADGES, levelFor, XP, XP_RULES } from "@/lib/gamify";
 
@@ -15,7 +15,9 @@ export default function TeamPage() {
   const { live, openSheet } = useSprint();
   const game = useGame();
   const kudos = useKudos();
-  const [mode, setMode] = useState<"week" | "all">("week");
+  const points = usePoints();
+  const [board, setBoard] = useState<"points" | "xp">("points");
+  const [mode, setMode] = useState<"week" | "all">("all");
   const [giving, setGiving] = useState(false);
 
   if (!game) return <Spinner />;
@@ -61,7 +63,21 @@ export default function TeamPage() {
               <h2 className="text-lg font-bold tracking-tight">Leaderboard</h2>
               <Segmented options={[{ value: "week", label: "This week" }, { value: "all", label: "All time" }]} value={mode} onChange={setMode} />
             </div>
-            <Leaderboard players={game.players} mode={mode} />
+            <div className="space-y-2 border-b border-line px-4 py-3">
+              <Segmented options={[{ value: "points", label: "Task points" }, { value: "xp", label: "XP" }]} value={board} onChange={setBoard} className="w-fit" />
+              <p className="text-xs text-muted">
+                {board === "points" ? "Marks from your approved tasks on codesprintlabs.com." : "From daily reports, focus sprints and kudos in the hub."}
+              </p>
+            </div>
+            {board === "xp" ? (
+              <Leaderboard players={game.players} mode={mode} />
+            ) : points === null ? (
+              <Spinner className="min-h-24" />
+            ) : points === "error" ? (
+              <p className="px-4 py-6 text-center text-sm text-muted">Couldn&apos;t load the points. Please open this page again in a moment.</p>
+            ) : (
+              <PointsBoard rows={points} mode={mode} />
+            )}
           </section>
 
           <section>

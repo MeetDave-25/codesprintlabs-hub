@@ -7,7 +7,7 @@ A Slack-style workspace for CodeSprintLabs interns and mentors:
 - **Sprint Mode**: a focus timer (25, 50 or 90 minutes, with a label). The team sees who is "Sprinting now", tracked time can fill in the report's hours, and mentors compare tracked with reported hours.
 - **Team Pulse**: an optional mood (😫 to 🤩) and confidence (1–5) with each daily report. Mentors get a 7-day heatmap and a heads-up when someone has 3 rough days in a row.
 - **Kudos**: thank a teammate with an emoji and a short message (one a day, at least 20 letters about their work; mentors and admins can remove one). They get a notification, and kudos show on the Team page.
-- **XP, levels and badges**: XP from daily reports, focus sprints and kudos, plus streaks, 9 badges, a weekly leaderboard (interns) and "Shipper of the week".
+- **XP, levels and badges**: XP from daily reports, focus sprints and kudos, plus streaks, 9 badges, a weekly leaderboard (interns) and "Shipper of the week". The Team page also ranks interns by task points from codesprintlabs.com (`/api/points`).
 - **Task board**: To do, In progress, Done, and Removed columns, with drag and drop. Mentors assign tasks; interns move their own.
 - **Mentor dashboard**: hours per intern (reported and tracked), who is missing today's report, Team Pulse, blockers, report feedback/comments, and CSV export.
 - **Members**: sign-in uses codesprintlabs.com accounts. Admins see every website enrollment and its hub status, and can block, unblock, or change roles.

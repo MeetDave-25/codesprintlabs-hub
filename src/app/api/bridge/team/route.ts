@@ -4,6 +4,7 @@ import { db } from "@/lib/server/db";
 import { listWebsiteTeam } from "@/lib/server/main-site";
 import { hubUserFor, requireWebsiteUser } from "@/lib/server/sso";
 import { giveKudos, listKudos, loadGame } from "@/lib/server/team";
+import { loadPoints } from "@/lib/server/website-work";
 
 /**
  * Kudos and ranks for codesprintlabs.com. Only the website's server calls this, with a signed
@@ -11,11 +12,12 @@ import { giveKudos, listKudos, loadGame } from "@/lib/server/team";
  */
 export const GET = handle(async (req: Request) => {
   const me = await requireWebsiteUser(req);
-  const [game, kudos, team, users] = await Promise.all([
+  const [game, kudos, team, users, points] = await Promise.all([
     loadGame(me),
     listKudos(),
     listWebsiteTeam(),
     db()`select id, full_name, avatar_color, main_user_id::text as main_id from users where status = 'approved'`,
+    loadPoints(me),
   ]);
   const byId = new Map(users.map((u) => [u.id as string, u]));
   const person = (id: string) => ({
@@ -44,6 +46,7 @@ export const GET = handle(async (req: Request) => {
     me: { id: me.id, role: me.role },
     mine: mine ? player(mine) : null,
     players: game.players.filter((p) => p.role === "intern").map(player),
+    points,
     shipper: shipper ? { ...player(shipper), lastWeekXp: game.shipper!.xp } : null,
     badges: BADGES.map((b) => ({
       id: b.id, emoji: b.emoji, name: b.name, hint: b.hint,

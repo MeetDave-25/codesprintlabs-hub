@@ -4,7 +4,7 @@ import { db } from "./db";
 import { ENROLLED, mainDb } from "./main-site";
 import { HUB_TZ } from "./sprints";
 import type { Profile } from "../types";
-import { EMPTY_WORK, type WebsiteTask, type WebsiteTaskStatus, type WebsiteTeam, type WebsiteWork } from "../work";
+import { EMPTY_WORK, type PointsRow, type WebsiteTask, type WebsiteTaskStatus, type WebsiteTeam, type WebsiteWork } from "../work";
 
 /**
  * Internship, project team and tasks from codesprintlabs.com. Read-only: tasks are submitted and
@@ -48,6 +48,42 @@ async function hubAccounts() {
 export async function loadWork(me: Profile): Promise<WebsiteWork> {
   if (!process.env.MAIN_DATABASE_URL) return EMPTY_WORK;
   return isStaff(me) ? staffWork() : internWork(me);
+}
+
+/**
+ * Everyone in an internship who has task points, best first. The total is the one on their website
+ * profile; "this week" (from Monday) counts tasks approved this week.
+ */
+export async function loadPoints(me: Profile): Promise<PointsRow[]> {
+  if (!process.env.MAIN_DATABASE_URL) return [];
+  const [rows, accounts] = await Promise.all([
+    mainDb()`
+      with s as (
+        select x."studentId" as uid, coalesce(x."pointsAwarded", 0) as p,
+               (x."reviewedAt" at time zone 'UTC' at time zone ${HUB_TZ}) >= date_trunc('week', now() at time zone ${HUB_TZ}) as this_week
+        from submissions x where x.status = 'approved'
+      ), p as (
+        select u.id::text as id, coalesce(nullif(trim(u.name), ''), 'Student') as name, coalesce(u."totalPoints", 0)::int as points,
+               coalesce(sum(s.p) filter (where s.this_week), 0)::int as week_points,
+               count(s.uid)::int as tasks, (count(*) filter (where s.this_week))::int as week_tasks
+        from users u left join s on s.uid = u.id::text
+        where u.role = 'student' and coalesce(u.status, 'active') = 'active'
+          and exists (select 1 from enrollment_requests e where e."userId" = u.id::text and e.status = any(${[...ENROLLED]})
+                      and coalesce(e."withdrawalStatus", '') <> 'approved')
+        group by u.id
+      )
+      select *, rank() over (order by points desc)::int as rank, rank() over (order by week_points desc)::int as week_rank
+      from p where points > 0 or week_points > 0
+      order by points desc, name`,
+    hubAccounts(),
+  ]);
+  return rows.map((r) => {
+    const account = accounts.get(r.id);
+    return {
+      id: r.id, hubId: account?.id ?? null, name: r.name, color: account?.color ?? null, me: account?.id === me.id,
+      points: r.points, weekPoints: r.week_points, tasks: r.tasks, weekTasks: r.week_tasks, rank: r.rank, weekRank: r.week_rank,
+    };
+  });
 }
 
 async function teams(onlyFor: string | null): Promise<WebsiteTeam[]> {

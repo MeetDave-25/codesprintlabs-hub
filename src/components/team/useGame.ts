@@ -5,6 +5,7 @@ import { useHub } from "@/components/hub/HubContext";
 import { api, cached } from "@/lib/api-client";
 import type { PlayerStats } from "@/lib/gamify";
 import type { Kudos } from "@/lib/types";
+import type { PointsRow } from "@/lib/work";
 
 export type Player = PlayerStats & { role: string };
 export interface Game {
@@ -25,6 +26,27 @@ export function useGame() {
     };
   }, [live.reports, live.tasks, live.sprints, live.kudos]);
   return game;
+}
+
+/** Task points from codesprintlabs.com. "error" when they can't be loaded. Fresh each time the hub is opened again. */
+export function usePoints() {
+  const [points, setPoints] = useState<PointsRow[] | "error" | null>(() => cached<{ points: PointsRow[] }>("/api/points")?.points ?? null);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      api<{ points: PointsRow[] }>("/api/points")
+        .then((r) => !cancelled && setPoints(r.points))
+        .catch(() => !cancelled && setPoints((p) => p ?? "error"));
+    };
+    load();
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, []);
+  return points;
 }
 
 /** Kudos wall (or one person's kudos), live. */

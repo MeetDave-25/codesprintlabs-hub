@@ -74,6 +74,22 @@ export interface WebsiteWork {
   submissions: WebsiteSubmission[];
 }
 
+/** One person on the points leaderboard: marks from approved tasks on codesprintlabs.com. */
+export interface PointsRow {
+  id: string; // website user id
+  hubId: string | null; // null = never opened the hub
+  name: string;
+  color: string | null;
+  me: boolean;
+  points: number;
+  weekPoints: number;
+  tasks: number;
+  weekTasks: number;
+  /** Equal points share a rank. */
+  rank: number;
+  weekRank: number;
+}
+
 export const EMPTY_WORK: WebsiteWork = { linked: false, internships: [], teams: [], tasks: [], submissions: [] };
 
 /** We ask about a submission for a few days, once. */
