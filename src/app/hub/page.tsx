@@ -14,7 +14,7 @@ import { useGame, useKudos } from "@/components/team/useGame";
 import { WorkHomeCard } from "@/components/work/WorkHomeCard";
 import { PriorityBadge, Spinner, STATUS_META } from "@/components/ui";
 import { levelFor } from "@/lib/gamify";
-import { api, cached } from "@/lib/api-client";
+import { cached, load } from "@/lib/api-client";
 import type { DailyReport, Task } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
 
@@ -50,12 +50,14 @@ function InternHome() {
   const sprint = useSprint();
 
   useEffect(() => {
-    api<{ reports: DailyReport[]; total_hours: number }>(reportsUrl).then((r) => {
+    load<{ reports: DailyReport[]; total_hours: number }>(reportsUrl).then((r) => {
       setReports(r.reports);
       setTotalHours(r.total_hours);
     });
-    api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
-  }, [me.id, reportsUrl, live.reports, live.tasks]);
+  }, [reportsUrl, live.reports]);
+  useEffect(() => {
+    load<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
+  }, [me.id, live.tasks]);
 
   if (!reports || !tasks) return <Spinner />;
 

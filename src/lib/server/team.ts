@@ -90,12 +90,14 @@ const EVENTS = `t as (select (now() at time zone $1)::date as today),
          from daily_reports r, unnest(r.completed) c) x
        where char_length(line) >= ${XP.taskChars} group by 1, 2
      ),
+     line_count as (select user_id, d, count(*) as n from lines group by 1, 2),
      counted as (
        select r.user_id, r.report_date as d, coalesce(f.xp, 0) as sprint_xp,
               exists (select 1 from daily_reports y where y.user_id = r.user_id and y.report_date = r.report_date - 1 and y.hours >= ${XP.minHours}) as on_streak,
-              least((select count(*) from lines l where l.user_id = r.user_id and l.d = r.report_date),
+              least(coalesce(l.n, 0),
                     ${XP.freeTasks} + coalesce(f.m, 0) / ${XP.taskMinutes})::int as tasks
        from daily_reports r left join day_focus f on f.user_id = r.user_id and f.d = r.report_date
+       left join line_count l on l.user_id = r.user_id and l.d = r.report_date
        where r.report_date >= '${XP.from}' and r.hours >= ${XP.minHours}
      ),
      ev as (
@@ -111,10 +113,9 @@ const EVENTS = `t as (select (now() at time zone $1)::date as today),
 /**
  * XP, streaks and badges for everyone, worked out from what they actually did
  * (reports, focus sprints, kudos), so nothing can drift out of sync.
- * Weeks start on Monday in the team's time zone.
+ * Weeks start on Monday in the team's time zone. Includes everyone's hours: only loadGame may use it.
  */
-export async function loadGame(me: Profile) {
-  const staff = isStaff(me);
+async function calculateGame() {
   const rows = await db().query(
     `with ${EVENTS},
      xp as (
@@ -168,8 +169,6 @@ export async function loadGame(me: Profile) {
       badges: [] as string[],
     };
     stats.badges = BADGES.filter((b) => b.earned(stats)).map((b) => b.id);
-    // Reported hours are between an intern and their mentors (badges above already used them).
-    if (!staff && stats.user_id !== me.id) stats.hours = 0;
     return stats;
   });
 
@@ -180,6 +179,30 @@ export async function loadGame(me: Profile) {
     shipper: top && top.last_week_xp > 0 ? { user_id: top.user_id, xp: top.last_week_xp } : null,
     week_start: rows[0]?.week_start ?? null,
   };
+}
+
+const GAME_MS = 45_000;
+let lastGame: { at: number; game: ReturnType<typeof calculateGame> } | null = null;
+
+/**
+ * The leaderboard as `me` may see it. The calculation is the same for everyone, so it's shared for
+ * up to 45 s; what differs per person is applied to a copy, every time.
+ * `after`: when the newest change this browser heard of happened (ms). An older calculation won't do.
+ */
+export async function loadGame(me: Profile, after = 0) {
+  const now = Date.now();
+  // A second of margin: the time comes from another server's clock.
+  if (!lastGame || now - lastGame.at > GAME_MS || lastGame.at < after + 1000) {
+    const mine = { at: now, game: calculateGame() };
+    lastGame = mine;
+    mine.game.catch(() => {
+      if (lastGame === mine) lastGame = null;
+    });
+  }
+  const game = await lastGame.game;
+  // Reported hours are between an intern and their mentors (the badges already used them).
+  const staff = isStaff(me);
+  return { ...game, players: game.players.map((p) => (staff || p.user_id === me.id ? p : { ...p, hours: 0 })) };
 }
 
 /** Days in a row with a report: current (ending today or yesterday) and best ever. */

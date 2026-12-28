@@ -1,26 +1,36 @@
 "use client";
 
-import { Copy, Mail } from "lucide-react";
-import { useState } from "react";
+import { Copy, Mail, Send } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Alert, Segmented, Sheet } from "@/components/ui";
-import { buildInvite, copyDesigned, openMail, saveLink, savedLink, WHATSAPP } from "@/lib/invite";
+import { api } from "@/lib/api-client";
+import { buildInvite, copyDesigned, INVITE_BATCH, type InviteResult, openMail, saveLink, savedLink, WHATSAPP, WHATSAPP_RE } from "@/lib/invite";
 import { isLive, type Person } from "@/lib/people";
 import { cn } from "@/lib/utils";
 
 type Show = "not_joined" | "all";
 
+const INVITES = "/api/website/invites";
+const websiteId = (p: Person) => p.enrollments.find((e) => isLive(e) && e.user_id)?.user_id;
+
 /**
- * The invite email, ready to copy and send from your own mailbox. The hub sends nothing itself.
- * With `person` it's addressed to them; otherwise you pick a group to put in Bcc.
+ * The onboarding email: preview it and send it from the hub, design included.
+ * Until a mailbox is set up, it opens in your own email app instead (plain text only).
+ * With `person` it's for them; otherwise you pick a group, and everyone gets their own email.
  */
 export function InviteSheet({ person, people = [], onClose }: { person?: Person; people?: Person[]; onClose: () => void }) {
   const [link, setLink] = useState(savedLink);
   const [show, setShow] = useState<Show>("not_joined");
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ ready: boolean }>(INVITES).then((r) => setReady(r.ready)).catch(() => setReady(false));
+  }, []);
 
   const whatsapp = link.trim();
-  const badLink = !!whatsapp && !whatsapp.startsWith(WHATSAPP);
+  const badLink = !!whatsapp && !WHATSAPP_RE.test(whatsapp);
   const mail = buildInvite(person, link);
   const { subject, html } = mail;
 
@@ -60,6 +70,57 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
     }
   }
   const copyText = (done: string, value: string) => copy(done, () => navigator.clipboard.writeText(value));
+
+  async function sendTest() {
+    setBusy("Sending test…");
+    setMsg(null);
+    try {
+      const { sentTo } = await api<{ sentTo: string }>(INVITES, { body: { test: true, whatsapp } });
+      setMsg({ ok: true, text: `Test sent to ${sentTo}. Check that inbox, and spam too.` });
+    } catch (err) {
+      setMsg({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function send() {
+    const targets = chosen.flatMap((p) => {
+      const id = websiteId(p);
+      return id ? [{ id, key: p.key }] : [];
+    });
+    const n = targets.length;
+    if (!n) return setMsg({ ok: false, text: "No approved internship found on the website." });
+    if (!person && !confirm(`Send the email to ${n} ${n === 1 ? "intern" : "interns"}?`)) return;
+    setMsg(null);
+    const results: InviteResult[] = [];
+    let problem = "";
+    for (let i = 0; i < n && !problem; i += INVITE_BATCH) {
+      setBusy(n === 1 ? "Sending…" : `Sending ${Math.min(i + INVITE_BATCH, n)} of ${n}…`);
+      try {
+        const ids = targets.slice(i, i + INVITE_BATCH).map((t) => t.id);
+        const r = await api<{ results: InviteResult[]; error?: string }>(INVITES, { body: { ids, whatsapp } });
+        results.push(...r.results);
+        problem = r.error ?? "";
+      } catch (err) {
+        problem = (err as Error).message;
+      }
+    }
+    const sent = new Set(results.filter((r) => r.status === "sent").map((r) => r.id));
+    const refused = results.filter((r) => r.status === "not_allowed").length;
+    // Untick everyone who got it, so pressing Send again only reaches the rest.
+    setSkipped((prev) => new Set([...prev, ...targets.filter((t) => sent.has(t.id)).map((t) => t.key)]));
+    setBusy(null);
+    if (sent.size === n) return setMsg({ ok: true, text: person ? `Sent to ${person.email}.` : `Sent to all ${n}.` });
+    setMsg({
+      ok: false,
+      text: [
+        n > 1 && `Sent to ${sent.size} of ${n}.`,
+        problem || (refused ? "No approved internship on the website, or blocked in the hub." : "The address was refused."),
+        n > 1 && "Anyone who didn't get it is still ticked.",
+      ].filter(Boolean).join(" "),
+    });
+  }
 
   const step = "eyebrow mb-2";
   return (
@@ -111,7 +172,7 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
                   ))}
                 </div>
               )}
-              <p className="hint">Put these in <b>Bcc</b>, so interns can&apos;t see each other&apos;s addresses.</p>
+              <p className="hint">{ready ? "Everyone gets their own email with their name." : <>Put these in <b>Bcc</b>, so interns can&apos;t see each other&apos;s addresses.</>}</p>
             </div>
           )}
           <button className="btn-outline btn-sm mt-3 min-h-11" disabled={!emails.length}
@@ -129,19 +190,34 @@ export function InviteSheet({ person, people = [], onClose }: { person?: Person;
                 <Copy size={16} />
               </button>
             </div>
-            <iframe title="Email preview" sandbox="" srcDoc={html} className="h-80 w-full" />
+            {/* No scripts allowed; links open in a new tab, so they can be tried out here. */}
+            <iframe title="Email preview" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" className="h-80 w-full"
+              srcDoc={html.replace("<head>", `<head><base target="_blank">`)} />
           </div>
         </div>
 
         <div className="sticky -bottom-5 -mx-1 -mb-5 space-y-2 bg-paper px-1 pt-3 pb-5 sm:-bottom-6 sm:-mb-6 sm:pb-6">
           {msg && <Alert tone={msg.ok ? "ok" : "error"}>{msg.text}</Alert>}
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <button className="btn-primary flex-1" onClick={() => openMail(emails, mail, person ? "to" : "bcc")} disabled={!emails.length}><Mail size={16} /> Open email app</button>
-            <button className="btn-outline flex-1" onClick={() => copy("Email copied. Paste it into a new email.", () => copyDesigned(mail))}>
-              <Copy size={16} /> Copy designed email
-            </button>
-          </div>
-          <p className="hint text-center">Everything is filled in, just press Send. The designed version is optional: copy it and paste it into a new email.</p>
+          {ready ? (
+            <div className="flex gap-2">
+              <button className="btn-outline" onClick={sendTest} disabled={!!busy || badLink}>Test to me</button>
+              <button className="btn-primary flex-1" onClick={send} disabled={!!busy || badLink || !emails.length || (!!person && skipped.has(person.key))}>
+                <Send size={16} /> {busy ?? (person ? (skipped.has(person.key) ? "Sent" : "Send email") : `Send to ${emails.length}`)}
+              </button>
+            </div>
+          ) : ready === false && (
+            <>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button className="btn-primary flex-1" onClick={() => openMail(emails, mail, person ? "to" : "bcc")} disabled={!emails.length}><Mail size={16} /> Open email app</button>
+                <button className="btn-outline flex-1" onClick={() => copy("Email copied. Paste it into a new email.", () => copyDesigned(mail))}>
+                  <Copy size={16} /> Copy designed email
+                </button>
+              </div>
+              <p className="hint text-center">
+                Email apps open with plain text only. To send this design in one tap, add your mailbox or Resend in Vercel (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM).
+              </p>
+            </>
+          )}
         </div>
       </div>
     </Sheet>

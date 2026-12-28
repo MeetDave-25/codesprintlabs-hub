@@ -53,7 +53,9 @@ export const config = {
     // Browsers send Origin with every change (POST/PUT/PATCH/DELETE) but not when the hub just reads its own
     // API, so the many reads skip this function (each run counts toward the hosting limits).
     { source: "/api/:path*", has: [{ type: "header", key: "origin" }] },
-    "/hub/:path*",
+    // The hub loads its pages ahead of time, about 20 on every visit. They are the same empty shells for
+    // everyone, so only real visits need the check.
+    { source: "/hub/:path*", missing: [{ type: "header", key: "next-router-prefetch" }] },
     "/login",
     "/signup",
   ],

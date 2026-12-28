@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, cached, updateCached } from "@/lib/api-client";
+import { api, cached, isFresh, updateCached } from "@/lib/api-client";
 import type { WebsiteWork } from "@/lib/work";
 
 const URL = "/api/website/work";
-const EVERY = 60_000;
+const EVERY = 5 * 60_000;
 
-/** Internship, team and tasks from codesprintlabs.com. Refreshed every minute and on coming back to the app. */
+/** Internship, team and tasks from codesprintlabs.com. Refreshed every few minutes while the app is on screen. */
 export function useWork() {
   const [work, setWork] = useState<WebsiteWork | null>(() => cached<WebsiteWork>(URL) ?? null);
   const [now, setNow] = useState(() => Date.now());
@@ -28,7 +28,9 @@ export function useWork() {
 
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === "visible") void load();
+      // Switching tabs or pages back and forth must not ask again each time.
+      if (document.visibilityState !== "visible" || isFresh(URL, 60_000)) return;
+      void load();
     };
     refresh();
     const timer = setInterval(refresh, EVERY);

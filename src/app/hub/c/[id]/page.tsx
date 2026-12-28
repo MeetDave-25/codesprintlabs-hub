@@ -10,7 +10,7 @@ import { ThreadPane } from "@/components/chat/ThreadPane";
 import { mergeLive, useSend } from "@/components/chat/useSend";
 import { useHub } from "@/components/hub/HubContext";
 import { Avatar, Spinner } from "@/components/ui";
-import { api, cached } from "@/lib/api-client";
+import { api, cached, load } from "@/lib/api-client";
 import { encodeMentions } from "@/lib/mentions";
 import type { Message } from "@/lib/types";
 
@@ -46,7 +46,7 @@ export default function ConversationPage() {
   useEffect(() => {
     let cancelled = false;
     stickToBottom.current = true;
-    api<{ messages: Message[]; hasMore: boolean }>(`/api/channels/${id}/messages`)
+    load<{ messages: Message[]; hasMore: boolean }>(`/api/channels/${id}/messages`)
       .then((res) => {
         if (cancelled) return;
         setMessages(res.messages);

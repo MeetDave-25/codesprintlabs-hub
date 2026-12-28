@@ -46,9 +46,11 @@ A hub-only admin account (made with `ADMIN_EMAIL=... ADMIN_PASSWORD=... node scr
 There is no polling. Postgres triggers announce every change with `pg_notify('hub_events', …)` (see `db/schema.sql`), and `/api/live` LISTENs and streams it to each open tab as Server-Sent Events. This works on Vercel, with no extra service:
 
 - New, edited, and deleted messages are pushed as they happen. Your own message shows the moment you press Enter, and turns solid once it's saved.
-- Changes to tasks, reports, comments, channels, and members tell the open pages to re-fetch, so nothing needs a manual refresh.
-- Each stream lasts about 4.5 minutes (the serverless time limit), then the browser reconnects with `?since=` and catches up on anything it missed. If streaming is blocked, it falls back to polling every 10 seconds.
-- LISTEN needs Neon's **direct** (non-pooler) connection. The hub derives it from `DATABASE_URL` by dropping `-pooler`, or uses `DATABASE_URL_UNPOOLED` if that's set. Each open tab holds one connection.
+- Changes to tasks, reports, comments, channels, and members tell the open pages to re-fetch, so nothing needs a manual refresh. Interns only hear about their own reports and tasks. Everyone else's work reaches them as "xp" (the leaderboard), spread over a minute so 40 hubs don't ask at once.
+- Who is sprinting is sent inside the update itself, so "Sprinting now" needs no request.
+- Each stream lasts about 4.5 minutes (the serverless time limit). The browser opens the next one before it ends, so nothing is missed and nothing is loaded again. After a real interruption it reconnects with `?since=` and catches up. If streaming is blocked, it falls back to polling every 10 seconds.
+- LISTEN needs Neon's **direct** (non-pooler) connection. The hub derives it from `DATABASE_URL` by dropping `-pooler`, or uses `DATABASE_URL_UNPOOLED` if that's set. Everyone on the same server shares one connection, one heartbeat query every 25 s, and one read per change (`src/lib/server/live.ts`, which also decides who may see what).
+- **Keep it cheap** (every request and heartbeat counts toward the hosting limits): a GET never writes anything that announces a change, `seen_at` updates are never announced (that once made every hub re-fetch in a loop), and screens use `load()` from `src/lib/api-client.ts`, which reuses what's already current.
 - `vercel.json` pins the functions to `sin1` (Singapore), next to the database, so each query takes milliseconds instead of a round trip across the ocean.
 
 ## Notifications
@@ -67,8 +69,8 @@ Push needs a VAPID key pair in `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (make 
 - **Threads and reactions:** a reply has `messages.parent_id` (one level deep). A database trigger touches the thread's first message when a reply or reaction changes, so its reply count and reactions update live for everyone. Reactions come from a fixed emoji list (`src/lib/gamify.ts`).
 - **Mentions** are stored as `<@user-id>` in the message text, so they survive renames. The composer turns `@Full Name` into that on send. Mentioned people, and people already in a thread, get a "Replies & mentions" notification.
 - **Presence:** each open hub refreshes `presence.last_seen` through the live stream's heartbeat (every 25 s). Anyone seen in the last 70 s counts as online.
-- **Sprints:** one running sprint per person. A sprint that runs out is finished by the server, at full length, on the next heartbeat or request, and its owner gets a notification. Stopping early keeps the minutes so far. Under 1 minute is discarded. Days are counted in `HUB_TIMEZONE` (default `Asia/Kolkata`).
-- **XP** (`/api/gamification`) is calculated from what people actually did, so it can't drift: from 27 Dec 2026 (earlier work keeps its old XP): report 5, or 10 on a streak, + 3 per new task for the first 7 and +10 once for more than 7 (2 tasks count, plus 1 per 30 focused minutes); sprints of 25/50/90 minutes 10/20/30 on days with a report (60 a day at most, none if the hub was closed over 5 minutes in total); kudos received 5. A report under half an hour earns nothing, and one can't claim more hours than the day has had. Giving kudos and the hub's own task board earn nothing. Amounts are in `XP` in `src/lib/gamify.ts`; the query is `EVENTS` in `src/lib/server/team.ts`. Weeks start on Monday. Levels and badges are listed in `src/lib/gamify.ts`.
+- **Sprints:** one running sprint per person. A sprint that runs out is finished by the live stream, at full length and on time, and its owner gets a notification. Stopping early keeps the minutes so far. Under 1 minute is discarded. Days are counted in `HUB_TIMEZONE` (default `Asia/Kolkata`).
+- **XP** (`/api/gamification`) is calculated from what people actually did, so it can't drift: from 27 Dec 2026 (earlier work keeps its old XP): report 5, or 10 on a streak, + 3 per new task for the first 7 and +10 once for more than 7 (2 tasks count, plus 1 per 30 focused minutes); sprints of 25/50/90 minutes 10/20/30 on days with a report (60 a day at most, none if the hub was closed over 5 minutes in total); kudos received 5. A report under half an hour earns nothing, and one can't claim more hours than the day has had. Giving kudos and the hub's own task board earn nothing. Amounts are in `XP` in `src/lib/gamify.ts`; the query is `EVENTS` in `src/lib/server/team.ts`, and the result is shared by everyone for up to 45 s (never older than the latest change). Weeks start on Monday. Levels and badges are listed in `src/lib/gamify.ts`.
 
 ## Installable app (PWA)
 
@@ -95,7 +97,16 @@ Every API route checks the session and role on the server, so the interface neve
 
 1. Push this folder to a GitHub repository.
 2. Import it in Vercel and add the `DATABASE_URL`, `AUTH_SECRET`, `MAIN_DATABASE_URL`, `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` environment variables.
-3. Deploy, then point a subdomain such as `hub.codesprintlabs.com` at it, and link to it from the main website.
+3. To send designed invite emails from the hub, also add `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASS`, plus `SMTP_FROM` for services like Resend (see `.env.local.example`).
+4. Deploy, then point a subdomain such as `hub.codesprintlabs.com` at it, and link to it from the main website.
+
+### On Railway (one server that is always on)
+
+No config file is needed: Railway installs, builds and starts it from the scripts in `package.json`, and passes `PORT`. Node 22 is required (`engines` in `package.json`), because the live stream uses its built-in WebSocket.
+
+1. New project from this GitHub repository, with the same environment variables as above plus `HUB_SSO_SECRET` (the same value as on the main website).
+2. Settings: region Singapore (next to the database), healthcheck path `/api/health`, one replica, serverless off (a sleeping server would miss sprints ending).
+3. Test on the `*.up.railway.app` address, then add `hub.codesprintlabs.com` as a custom domain and copy both DNS records.
 
 ## Project layout
 

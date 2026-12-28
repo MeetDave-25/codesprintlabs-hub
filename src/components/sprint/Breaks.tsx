@@ -3,7 +3,7 @@
 import { Coffee } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
-import { api } from "@/lib/api-client";
+import { load } from "@/lib/api-client";
 import type { SprintBreak } from "@/lib/types";
 import { formatDate, localDate } from "@/lib/utils";
 import { minutesLabel } from "./Sprint";
@@ -16,7 +16,7 @@ export function useBreaks({ from, to, user }: { from: string; to: string; user?:
   const [breaks, setBreaks] = useState<SprintBreak[] | null>(null);
   useEffect(() => {
     let cancelled = false;
-    api<{ breaks: SprintBreak[] }>(`/api/sprints/break?from=${from}&to=${to}${user ? `&user=${user}` : ""}`)
+    load<{ breaks: SprintBreak[] }>(`/api/sprints/break?from=${from}&to=${to}${user ? `&user=${user}` : ""}`)
       .then((r) => !cancelled && setBreaks(r.breaks))
       .catch(() => {});
     return () => {

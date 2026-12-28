@@ -11,7 +11,7 @@ import { GiveKudosSheet, KudosCard } from "@/components/team/Kudos";
 import { Leaderboard } from "@/components/team/Progress";
 import { useGame, useKudos } from "@/components/team/useGame";
 import { Avatar, Spinner } from "@/components/ui";
-import { api, cached } from "@/lib/api-client";
+import { cached, load } from "@/lib/api-client";
 import type { DailyReport } from "@/lib/types";
 import { addDays, formatDate, localDate } from "@/lib/utils";
 import { EnableNotificationsCard } from "./NotificationSettings";
@@ -34,7 +34,7 @@ export function StaffHome() {
 
   useEffect(() => {
     let cancelled = false;
-    api<{ reports: DailyReport[] }>(reportsUrl)
+    load<{ reports: DailyReport[] }>(reportsUrl)
       .then((r) => !cancelled && setReports(r.reports))
       .catch(() => {});
     return () => {

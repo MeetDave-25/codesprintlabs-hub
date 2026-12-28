@@ -9,9 +9,8 @@ import { PulseHeatmap } from "@/components/reports/Pulse";
 import { ReportCard } from "@/components/reports/ReportCard";
 import { InviteSheet } from "@/components/members/InviteSheet";
 import { Avatar, EmptyState, PageHeader, Segmented, Spinner } from "@/components/ui";
-import { api, cached } from "@/lib/api-client";
+import { cached, load } from "@/lib/api-client";
 import { reportFlags, selfHours, verifiedHours } from "@/lib/hours";
-import { INVITE_HINT, invitePerson } from "@/lib/invite";
 import { isLive, type Person } from "@/lib/people";
 import type { DailyReport, Profile } from "@/lib/types";
 import { addDays, cn, formatDate, localDate } from "@/lib/utils";
@@ -66,7 +65,7 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!isStaff) return;
     let cancelled = false;
-    api<{ reports: DailyReport[] }>(`/api/reports?from=${pulseFrom}&to=${today}`).then((r) => !cancelled && setPulse(r.reports)).catch(() => {});
+    load<{ reports: DailyReport[] }>(`/api/reports?from=${pulseFrom}&to=${today}`).then((r) => !cancelled && setPulse(r.reports)).catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -75,7 +74,7 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!isStaff) return;
     let cancelled = false;
-    api<{ reports: DailyReport[] }>(`/api/reports?from=${from}&to=${today}`).then((r) => !cancelled && setReports(r.reports));
+    load<{ reports: DailyReport[] }>(`/api/reports?from=${from}&to=${today}`).then((r) => !cancelled && setReports(r.reports));
     return () => {
       cancelled = true;
     };
@@ -150,7 +149,7 @@ export default function DashboardPage() {
     );
   const invite = (r: InternRow) =>
     r.notJoined && (
-      <button onClick={(e) => { e.stopPropagation(); const p = r.notJoined!; invitePerson(p, () => setInviting(p)); }} className="btn-outline btn-sm whitespace-nowrap" title={INVITE_HINT}>
+      <button onClick={(e) => { e.stopPropagation(); setInviting(r.notJoined!); }} className="btn-outline btn-sm whitespace-nowrap">
         <Mail size={14} /> Invite
       </button>
     );

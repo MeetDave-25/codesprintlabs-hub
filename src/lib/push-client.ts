@@ -1,5 +1,5 @@
 /** Browser side of Web Push: service worker, permission and subscription. */
-import { api } from "./api-client";
+import { api, dueToday } from "./api-client";
 
 export type PushState =
   | "unsupported" // browser can't do push
@@ -81,5 +81,8 @@ export async function disablePush(): Promise<PushState> {
 /** On every visit: keep this device linked to whoever is signed in (no prompt). */
 export async function syncPush(vapidKey: string | null) {
   if (!vapidKey || !supported() || Notification.permission !== "granted") return;
+  // The server already knows this device: telling it once a day is enough.
+  const endpoint = await currentEndpoint();
+  if (endpoint && !dueToday("push", endpoint)) return;
   await subscribe(vapidKey).catch(() => {});
 }

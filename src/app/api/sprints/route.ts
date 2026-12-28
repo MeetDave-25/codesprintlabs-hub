@@ -1,24 +1,18 @@
 import { body, handle, HttpError, isDate, isStaff, requireApproved, str, uuid } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
-import { finishDueSprints, HUB_TZ, SPRINT_COLUMNS } from "@/lib/server/sprints";
+import { finishDueSprints, HUB_TZ, runningSprints, sprintFor, SPRINT_COLUMNS } from "@/lib/server/sprints";
 
 /**
  * GET ?date=YYYY-MM-DD
  * Who is sprinting right now, my running sprint, and what I tracked on `date` (default: today).
+ * Only reads: sprints that ran out are closed by the live stream (or POST /api/sprints/current).
  */
 export const GET = handle(async (req: Request) => {
   const me = await requireApproved();
-  await finishDueSprints();
   const date = new URL(req.url).searchParams.get("date");
   const day = isDate(date) ? date : null;
-  const [live, tracked] = await Promise.all([
-    db().query(
-      `select ${SPRINT_COLUMNS},
-              case when paused_at is not null and (user_id = $1 or $2) then
-                (select b.reason from sprint_breaks b where b.user_id = sprints.user_id and b.ended_at is null) end as break_reason
-       from sprints where ended_at is null order by started_at`,
-      [me.id, isStaff(me)],
-    ),
+  const [running, tracked] = await Promise.all([
+    runningSprints(),
     db().query(
       `select coalesce(sum(minutes), 0)::int as minutes,
               coalesce(array_agg(distinct label) filter (where label <> ''), '{}') as labels,
@@ -29,6 +23,7 @@ export const GET = handle(async (req: Request) => {
       [me.id, HUB_TZ, day],
     ),
   ]);
+  const live = running.map((s) => sprintFor(s, { id: me.id, staff: isStaff(me) }) as typeof s);
   return {
     live,
     mine: live.find((s) => s.user_id === me.id) ?? null,

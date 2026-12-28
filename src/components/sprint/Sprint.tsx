@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useHub } from "@/components/hub/HubContext";
 import { chime } from "@/components/hub/NotificationCenter";
 import { Alert, Avatar, Sheet } from "@/components/ui";
-import { api } from "@/lib/api-client";
+import { api, isLiveUp } from "@/lib/api-client";
 import { APP_CLOSED_MINUTES, SPRINT_PRESETS, SPRINT_XP } from "@/lib/gamify";
 import type { Sprint } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -53,7 +53,7 @@ export const minutesLabel = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${
 
 /** Focus sprints: shared state for the timer sheet, header pill, "Sprinting now" lists and the report form. */
 export function SprintProvider({ children }: { children: React.ReactNode }) {
-  const { live: versions, me } = useHub();
+  const { live: versions, me, onSprints } = useHub();
   const [live, setLive] = useState<Sprint[]>([]);
   const [tracked, setTracked] = useState({ minutes: 0, labels: [] as string[], count: 0 });
   const [skew, setSkew] = useState(0); // server clock − this device's clock
@@ -74,7 +74,20 @@ export function SprintProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refresh().catch(() => {});
-  }, [refresh, versions.sprints]);
+  }, [refresh, versions.mySprint]);
+  // Everyone else's sprints come with the live update itself: no request.
+  useEffect(
+    () =>
+      onSprints((r) => {
+        setLive(r.live);
+        setSkew(new Date(r.now).getTime() - Date.now());
+      }),
+    [onSprints],
+  );
+  /** After I changed something. With the live stream up, the update is already on its way. */
+  const settle = useCallback(() => {
+    if (!isLiveUp()) refresh().catch(() => {});
+  }, [refresh]);
 
   const mine = live.find((s) => s.user_id === me.id) ?? null;
 
@@ -89,7 +102,7 @@ export function SprintProvider({ children }: { children: React.ReactNode }) {
     };
   }, [live.length, skew]);
 
-  // My sprint ran out: chime, celebrate, and let the server close it.
+  // My sprint ran out: chime and celebrate. The live stream closes it; without that, ask for it.
   useEffect(() => {
     if (!mine || !now || remaining(mine, now) > 0 || announced.current === mine.id) return;
     announced.current = mine.id;
@@ -98,7 +111,7 @@ export function SprintProvider({ children }: { children: React.ReactNode }) {
       setFinished(mine);
       setSheet(true);
     });
-    refresh().catch(() => {});
+    if (!isLiveUp()) api("/api/sprints/current", { method: "POST" }).then(refresh).catch(() => {});
   }, [mine, now, refresh]);
 
   const start = useCallback(
@@ -106,27 +119,29 @@ export function SprintProvider({ children }: { children: React.ReactNode }) {
       const { sprint } = await api<{ sprint: Sprint }>("/api/sprints", { body: { minutes, label, task_id: taskId ?? null } });
       setFinished(null);
       setLive((prev) => [...prev.filter((s) => s.user_id !== me.id), sprint]);
-      refresh().catch(() => {});
+      settle();
     },
-    [me.id, refresh],
+    [me.id, settle],
   );
 
   const stop = useCallback(async () => {
     await api("/api/sprints/current", { method: "DELETE" });
     setLive((prev) => prev.filter((s) => s.user_id !== me.id));
-    refresh().catch(() => {});
-  }, [me.id, refresh]);
+    settle();
+  }, [me.id, settle]);
 
   const change = useCallback(
     async (init: { method: string; body?: unknown }) => {
       try {
         const { sprint } = await api<{ sprint: Sprint }>("/api/sprints/break", init);
         setLive((prev) => prev.map((s) => (s.id === sprint.id ? { ...s, ...sprint } : s)));
-      } finally {
-        refresh().catch(() => {}); // also when it failed: the sprint may have ended meanwhile
+        settle();
+      } catch (err) {
+        refresh().catch(() => {}); // the sprint may have ended meanwhile
+        throw err;
       }
     },
-    [refresh],
+    [refresh, settle],
   );
   const takeBreak = useCallback((reason: string) => change({ method: "POST", body: { reason } }), [change]);
   const resume = useCallback(() => change({ method: "DELETE" }), [change]);

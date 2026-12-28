@@ -1,17 +1,28 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, prefetch, updateCached } from "@/lib/api-client";
+import { api, cached, outdated, prefetch, setLiveUp, updateCached, xpOutdated } from "@/lib/api-client";
 import { mergeLive } from "@/components/chat/useSend";
 import { type NotifyPrefs, withDefaults } from "@/lib/notify";
 import { registerServiceWorker, syncPush } from "@/lib/push-client";
-import type { Channel, Message, Profile } from "@/lib/types";
+import type { Channel, Message, Profile, Sprint } from "@/lib/types";
 
 type Listener = (m: Message) => void;
+/** Everyone sprinting right now, and the server's time. */
+type SprintNews = { live: Sprint[]; now: string };
 
-/** Kinds of data the live stream says to re-fetch. */
-export type LiveKind = "tasks" | "reports" | "channels" | "users" | "sprints" | "kudos";
-const LIVE_KINDS: LiveKind[] = ["tasks", "reports", "channels", "users", "sprints", "kudos"];
+/**
+ * Kinds of data the live stream says to re-fetch. Interns only hear about their own reports and tasks.
+ * "xp": the leaderboard. "sprints": anyone's sprint. "mySprint": my own (my tracked time changed).
+ */
+export type LiveKind = "tasks" | "reports" | "channels" | "users" | "sprints" | "mySprint" | "kudos" | "xp";
+const LIVE_KINDS: LiveKind[] = ["tasks", "reports", "channels", "users", "sprints", "mySprint", "kudos", "xp"];
+
+/** How long to wait before re-fetching (ms). My own things: at once. Others': spread out, so 40 hubs don't ask in the same second. */
+function reloadDelay(kind: LiveKind, mine: boolean) {
+  if (mine) return 250;
+  return kind === "xp" ? 5000 + Math.random() * 55_000 : 250 + Math.random() * 2500;
+}
 type LiveVersions = Record<LiveKind, number>;
 
 interface HubState {
@@ -28,6 +39,8 @@ interface HubState {
   setMe: (p: Profile) => void;
   /** Subscribe to new / edited / deleted messages from the live stream. */
   onMessage: (fn: Listener) => () => void;
+  /** Subscribe to who is sprinting, sent along with every sprint change. */
+  onSprints: (fn: (news: SprintNews) => void) => () => void;
   /** Bumps whenever that kind of data changes anywhere: add it to an effect's deps to re-fetch. */
   live: LiveVersions;
   /** People with the hub open right now. */
@@ -71,7 +84,7 @@ function recentConversations(channels: Channel[], n: number) {
 /** A live message also updates cached conversations/threads, so they open already current. */
 function keepCacheCurrent(m: Message, meId: string) {
   if (!m.parent_id) {
-    updateCached<MessagesRes>(messagesPath(m.channel_id), (d) => ({ ...d, messages: mergeLive(d.messages, m, meId).slice(-80) }));
+    updateCached<MessagesRes>(messagesPath(m.channel_id), (d) => ({ ...d, messages: mergeLive(d.messages, m, meId).slice(-80), hasMore: d.hasMore || d.messages.length >= 80 }));
     updateCached<ThreadRes>(`/api/messages/${m.id}/thread`, (d) => (m.deleted ? d : { ...d, parent: m }));
   } else {
     updateCached<ThreadRes>(`/api/messages/${m.parent_id}/thread`, (d) => ({ ...d, replies: mergeLive(d.replies, m, meId) }));
@@ -95,13 +108,14 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
   const [profiles, setProfiles] = useState<Profile[]>(boot.users ?? []);
   const [channels, setChannels] = useState<Channel[]>(boot.channels ?? []);
   const [unread, setUnread] = useState<Set<string>>(new Set());
-  const [live, setLive] = useState<LiveVersions>({ tasks: 0, reports: 0, channels: 0, users: 0, sprints: 0, kudos: 0 });
+  const [live, setLive] = useState(() => Object.fromEntries(LIVE_KINDS.map((k) => [k, 0])) as LiveVersions);
   const [online, setOnline] = useState<Set<string>>(() => new Set([initialMe.id]));
   const [prefs, setPrefs] = useState<NotifyPrefs>(() => boot.notifications?.prefs ?? withDefaults({}));
   const [vapidKey, setVapidKey] = useState<string | null>(boot.notifications?.vapidKey ?? null);
   const activeRef = useRef<string | null>(null);
   const threadRef = useRef<string | null>(null);
   const listeners = useRef(new Set<Listener>());
+  const sprintListeners = useRef(new Set<(news: SprintNews) => void>());
   const channelIds = useRef(new Set<string>((boot.channels ?? []).map((c) => c.id)));
 
   // A fresher /api/boot arrived (the first paint may have come from the cache): adopt it.
@@ -152,13 +166,12 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
     threadRef.current = id;
   }, []);
 
-  // Warm the cache for the screens people open most, once the hub is idle:
-  // tasks, team, and the most recent conversations (so they open instantly).
-  const [recentChats] = useState(() => recentConversations(boot.channels ?? [], 6));
+  // First time on this device: warm the cache for the screens people open most, once the hub is idle
+  // (tasks, team, and the most recent conversations), so they open instantly. Later there's a copy already.
+  const [recentChats] = useState(() => recentConversations(boot.channels ?? [], 3));
   useEffect(() => {
     const t = setTimeout(() => {
-      prefetch(["/api/tasks", "/api/gamification", "/api/kudos"]);
-      prefetch(recentChats.map(messagesPath));
+      prefetch(["/api/tasks", "/api/gamification", "/api/kudos", ...recentChats.map(messagesPath)].filter((p) => !cached(p)));
     }, 2500);
     return () => clearTimeout(t);
   }, [recentChats]);
@@ -166,6 +179,7 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
   // Real-time: one Server-Sent Events stream per tab (/api/live) pushes every
   // message change and "re-fetch" pings. If it drops, we reconnect with ?since=
   // so nothing is missed, and a slow fallback poll covers networks that block it.
+  const staff = me.role === "admin" || me.role === "mentor";
   useEffect(() => {
     let since: string | null = new Date(Date.now() - 15_000).toISOString();
     let es: EventSource | null = null;
@@ -175,7 +189,7 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
     let failures = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const bumpTimers: Partial<Record<LiveKind, ReturnType<typeof setTimeout>>> = {};
-    const waiting = new Set<LiveKind>(); // changed while this tab was in the background
+    const waiting = new Map<LiveKind, boolean>(); // changed while this tab was in the background
 
     function dispatch(m: Message) {
       if (seen.current.get(m.id) === m.updated_at) return; // duplicate from catch-up overlap
@@ -190,36 +204,52 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
           prev.map((c) => (c.id === m.channel_id ? { ...c, last: { user_id: m.user_id, body: m.body, created_at: m.created_at } } : c)),
         );
       }
-      if (!channelIds.current.has(m.channel_id)) refreshChannels().catch(() => {}); // someone opened a DM with me
+      if (!channelIds.current.has(m.channel_id)) bump("channels", true); // someone opened a DM with me
       // Thread replies don't mark the whole conversation unread (mentions still pop up).
       if (isNew && !m.parent_id && m.channel_id !== activeRef.current && m.user_id !== me.id) {
         setUnread((prev) => (prev.has(m.channel_id) ? prev : new Set(prev).add(m.channel_id)));
       }
     }
 
-    function bump(kind: LiveKind) {
+    const soon = new Set<LiveKind>(); // waiting for a quick re-fetch already
+    function bump(kind: LiveKind, mine: boolean) {
       // Nobody is looking: re-fetch once when the tab is opened again, not on every change.
       if (document.visibilityState !== "visible") {
-        waiting.add(kind);
+        waiting.set(kind, mine || !!waiting.get(kind));
         return;
       }
-      // Coalesce bursts (e.g. a report insert also posts a message) into one re-fetch.
+      // Several changes before the re-fetch share it. Mine doesn't wait for a slower one.
+      if (bumpTimers[kind] !== undefined && (!mine || soon.has(kind))) return;
+      if (mine) soon.add(kind);
       clearTimeout(bumpTimers[kind]);
       bumpTimers[kind] = setTimeout(() => {
+        delete bumpTimers[kind];
+        soon.delete(kind);
+        outdated(kind); // also anything that was asked for while we waited
         if (kind === "channels") refreshChannels().catch(() => {});
         if (kind === "users") refreshProfiles().catch(() => {});
         setLive((prev) => ({ ...prev, [kind]: prev[kind] + 1 }));
-      }, 250);
+      }, reloadDelay(kind, mine));
     }
 
-    function connect() {
+    function changed(kind: LiveKind, mine: boolean, at?: number) {
+      outdated(kind, at);
+      bump(kind, mine);
+    }
+
+    /** `renewing`: the current stream is about to end. It keeps going until the new one is ready, so nothing is missed. */
+    function connect(renewing = false) {
       if (stopped) return;
       clearTimeout(retry);
-      es?.close();
-      const source = new EventSource(`/api/live${since ? `?since=${encodeURIComponent(since)}` : ""}`);
+      const previous = es;
+      if (!renewing) previous?.close();
+      const source = new EventSource(`/api/live${since ? `?since=${encodeURIComponent(since)}${renewing ? "&renew=1" : ""}` : ""}`);
       es = source;
       source.onmessage = (e) => {
-        let ev: { t: string; now?: string; m?: Message; online?: string[] };
+        let ev: {
+          t: string; now?: string; m?: Message; online?: string[]; changed?: LiveKind[] | null;
+          mine?: boolean; at?: number; live?: Sprint[];
+        };
         try {
           ev = JSON.parse(e.data);
         } catch {
@@ -227,44 +257,65 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
         }
         if (ev.t === "message" && ev.m) dispatch(ev.m);
         else if (ev.t === "ready" || ev.t === "tick") {
-          // (Re)connected: refresh people and channels too, in case the first load failed
-          // or something changed while this tab was offline.
-          // (The very first connect skips this: /api/boot has just loaded them.)
-          if (ev.t === "ready" && !connected && everConnected) {
-            refreshChannels().catch(() => {});
-            refreshProfiles().catch(() => {});
+          if (ev.t === "ready") {
+            if (renewing) previous?.close();
+            // Back after an interruption: load what changed meanwhile (everything, if the server can't tell).
+            // The very first connect skips this: /api/boot has just loaded it all.
+            else if (everConnected) {
+              for (const kind of ev.changed ?? LIVE_KINDS) if (LIVE_KINDS.includes(kind)) changed(kind, false, Date.parse(ev.now ?? "") || 0);
+              if (ev.changed?.includes("sprints")) changed("mySprint", true);
+            } else ev.changed?.forEach((kind) => outdated(kind));
+            everConnected = true;
+            connected = true;
+            failures = 0;
+            setLiveUp(true);
           }
-          everConnected = true;
-          connected = true;
-          failures = 0;
           if (ev.now) since = ev.now;
           if (ev.online) {
             const next = ev.online;
             setOnline((prev) => (prev.size === next.length && next.every((x) => prev.has(x)) ? prev : new Set(next)));
           }
-        } else if ((LIVE_KINDS as string[]).includes(ev.t)) bump(ev.t as LiveKind);
+        } else if (ev.t === "bye") connect(true);
+        else if (ev.t === "blocked") window.location.reload(); // shows why, or the sign-in page
+        else if (ev.t === "sprints") {
+          const { live, now } = ev;
+          if (live && now) sprintListeners.current.forEach((fn) => fn({ live, now }));
+          if (ev.mine) changed("mySprint", true, ev.at);
+          if (staff || ev.mine) changed("sprints", false, ev.at);
+          xpOutdated(ev.at);
+        } else if ((LIVE_KINDS as string[]).includes(ev.t)) changed(ev.t as LiveKind, !!ev.mine, ev.at);
       };
       source.onerror = () => {
-        // Server ended the stream (normal every few minutes) or the network dropped.
+        // The network dropped, or the server went away (a new version, a problem).
         source.close();
         if (es !== source || stopped) return;
+        if (renewing) previous?.close();
         const wasConnected = connected;
         connected = false;
+        setLiveUp(false);
         failures = wasConnected ? 0 : failures + 1;
-        retry = setTimeout(connect, wasConnected ? 200 : Math.min(1000 * 2 ** failures, 15_000));
+        // Wait longer each time, and not all hubs at the same moment. Always under a minute: a longer
+        // pause would count as "hub closed" for a running sprint.
+        const wait = wasConnected ? 200 + Math.random() * 1000 : Math.min(1000 * 2 ** failures, 40_000) * (0.75 + Math.random() / 2);
+        retry = setTimeout(() => connect(), wait);
       };
     }
 
     // Fallback: while the stream is down, poll so chat still updates (and 401s redirect to login).
+    let pollAfter = 0;
+    let pollFailures = 0;
     const fallback = setInterval(async () => {
-      if (connected || stopped || document.visibilityState !== "visible") return;
+      if (connected || stopped || document.visibilityState !== "visible" || Date.now() < pollAfter) return;
       try {
         const qs: string = since ? `?since=${encodeURIComponent(since)}` : "";
         const res = await api<{ messages: Message[]; now: string }>(`/api/sync${qs}`);
         since = res.now;
         res.messages.forEach(dispatch);
+        pollFailures = 0;
       } catch {
-        // offline: try again later
+        // offline, or the server has a problem: ask less and less often
+        pollFailures++;
+        pollAfter = Date.now() + Math.min(10_000 * 2 ** pollFailures, 120_000) - 5000;
       }
     }, 10_000);
 
@@ -272,7 +323,7 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       if (!connected) connect();
-      waiting.forEach(bump);
+      waiting.forEach((mine, kind) => bump(kind, mine));
       waiting.clear();
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -285,8 +336,9 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
       Object.values(bumpTimers).forEach(clearTimeout);
       document.removeEventListener("visibilitychange", onVisible);
       es?.close();
+      setLiveUp(false);
     };
-  }, [me.id, refreshChannels, refreshProfiles]);
+  }, [me.id, staff, refreshChannels, refreshProfiles]);
 
   const setActiveChannel = useCallback((id: string | null) => {
     activeRef.current = id;
@@ -304,6 +356,13 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
     listeners.current.add(fn);
     return () => {
       listeners.current.delete(fn);
+    };
+  }, []);
+
+  const onSprints = useCallback((fn: (news: SprintNews) => void) => {
+    sprintListeners.current.add(fn);
+    return () => {
+      sprintListeners.current.delete(fn);
     };
   }, []);
 
@@ -333,7 +392,7 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
 
   const value: HubState = {
     me,
-    isStaff: me.role === "admin" || me.role === "mentor",
+    isStaff: staff,
     isAdmin: me.role === "admin",
     profiles,
     profileMap,
@@ -344,6 +403,7 @@ export function HubProvider({ boot, children }: { boot: Boot; children: React.Re
     refreshProfiles,
     setMe,
     onMessage,
+    onSprints,
     live,
     online,
     prefs,

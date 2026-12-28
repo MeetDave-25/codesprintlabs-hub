@@ -1,4 +1,4 @@
-import { body, handle, HttpError, requireAdmin, str, uuid } from "@/lib/server/auth";
+import { body, forgetUser, handle, HttpError, requireAdmin, str, uuid } from "@/lib/server/auth";
 import { db, USER_COLUMNS } from "@/lib/server/db";
 import { checkMainAccess, findMainAccountById } from "@/lib/server/main-site";
 
@@ -39,6 +39,7 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/users/[
      where id = $1 returning ${USER_COLUMNS}, (main_user_id is not null) as linked`,
     [id, role, status, title],
   );
+  forgetUser(id);
   if (!rows[0]) throw new HttpError(404, "User not found");
   return { user: rows[0] };
 });
@@ -48,5 +49,6 @@ export const DELETE = handle(async (_req: Request, ctx: RouteContext<"/api/users
   const id = uuid((await ctx.params).id);
   if (id === me.id) throw new HttpError(400, "You can't delete yourself");
   await db()`delete from users where id = ${id}`;
+  forgetUser(id);
   return { ok: true };
 });

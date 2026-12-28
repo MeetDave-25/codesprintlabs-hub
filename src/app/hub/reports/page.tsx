@@ -7,7 +7,7 @@ import { ReportCard } from "@/components/reports/ReportCard";
 import { emptyReport, formToPayload, ReportForm, type ReportFormState } from "@/components/reports/ReportForm";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { useWork } from "@/components/work/useWork";
-import { api, cached, loadDraft, saveDraft } from "@/lib/api-client";
+import { api, cached, load, loadDraft, saveDraft } from "@/lib/api-client";
 import type { DailyReport, Task } from "@/lib/types";
 import { addDays, formatDate, localDate } from "@/lib/utils";
 
@@ -29,32 +29,22 @@ export default function ReportsPage() {
   useEffect(() => saveDraft(draftKey, form), [draftKey, form]);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const load = useCallback(async () => {
+  const reload = useCallback(async () => {
     const res = await api<{ reports: DailyReport[]; total_hours: number }>(historyUrl);
     setReports(res.reports);
     setTotalHours(res.total_hours);
   }, [historyUrl]);
 
+  // Live: keeps history and my tasks fresh too (without touching the form being edited).
   useEffect(() => {
-    api<{ reports: DailyReport[]; total_hours: number }>(historyUrl).then((r) => {
+    load<{ reports: DailyReport[]; total_hours: number }>(historyUrl).then((r) => {
       setReports(r.reports);
       setTotalHours(r.total_hours);
     });
-    api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
-  }, [historyUrl, me.id]);
-
-  // Live: keep history and my tasks fresh (without touching the form being edited).
+  }, [historyUrl, live.reports]);
   useEffect(() => {
-    if (!live.reports) return;
-    api<{ reports: DailyReport[]; total_hours: number }>(historyUrl).then((r) => {
-      setReports(r.reports);
-      setTotalHours(r.total_hours);
-    });
-  }, [live.reports, historyUrl]);
-  useEffect(() => {
-    if (!live.tasks) return;
-    api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
-  }, [live.tasks, me.id]);
+    load<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === me.id)));
+  }, [me.id, live.tasks]);
 
   // Tasks sent in on the website that day are offered as one-tap "completed" lines too.
   const { work } = useWork();
@@ -75,7 +65,7 @@ export default function ReportsPage() {
     try {
       // Always today (the page may have been left open past midnight).
       await api("/api/reports", { method: "PUT", body: formToPayload({ ...form, report_date: localDate() }) });
-      await load();
+      await reload();
       setForm(emptyReport(localDate()));
       document.querySelector("main")?.scrollTo({ top: 0 }); // show "Today's report is in"
     } catch (err) {
@@ -88,7 +78,7 @@ export default function ReportsPage() {
   async function remove(r: DailyReport) {
     if (!confirm(`Delete your report for ${formatDate(r.report_date)}?`)) return;
     await api(`/api/reports/${r.id}`, { method: "DELETE" });
-    await load();
+    await reload();
   }
 
   // Older reports stay folded away: on a phone, weeks of them make a very long page.

@@ -11,7 +11,7 @@ import { KudosCard } from "@/components/team/Kudos";
 import { LevelCard } from "@/components/team/Progress";
 import { useGame, useKudos } from "@/components/team/useGame";
 import { Avatar, PriorityBadge, Segmented, Spinner, STATUS_META } from "@/components/ui";
-import { api, cached } from "@/lib/api-client";
+import { api, cached, load } from "@/lib/api-client";
 import { ACCESS_META, ENROLLMENT_STATUS, isLive } from "@/lib/people";
 import { BreakList, useBreaks } from "@/components/sprint/Breaks";
 import { reportFlags, verifiedHours } from "@/lib/hours";
@@ -59,7 +59,7 @@ export default function InternPage() {
   useEffect(() => {
     if (!isStaff) return;
     let cancelled = false;
-    api<{ days: { date: string; minutes: number }[] }>(`/api/sprints/stats?user=${id}&from=${from}&to=${today}`)
+    load<{ days: { date: string; minutes: number }[] }>(`/api/sprints/stats?user=${id}&from=${from}&to=${today}`)
       .then((r) => !cancelled && setTracked(new Map(r.days.map((d) => [d.date, d.minutes / 60]))))
       .catch(() => {});
     return () => {
@@ -69,11 +69,11 @@ export default function InternPage() {
 
   useEffect(() => {
     if (!isStaff) return;
-    api<{ reports: DailyReport[] }>(`/api/reports?user=${id}&from=${from}&to=${today}`).then((r) => setReports(r.reports));
+    load<{ reports: DailyReport[] }>(`/api/reports?user=${id}&from=${from}&to=${today}`).then((r) => setReports(r.reports));
   }, [id, from, today, isStaff, live.reports]);
   useEffect(() => {
     if (!isStaff) return;
-    api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === id)));
+    load<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks.filter((t) => t.assignee_id === id)));
   }, [id, isStaff, live.tasks]);
 
   if (!isStaff) return <div className="p-8 text-sm text-muted">This page is for mentors and admins.</div>;

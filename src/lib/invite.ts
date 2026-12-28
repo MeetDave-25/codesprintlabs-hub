@@ -4,7 +4,14 @@ import { isLive, type Person } from "./people";
 /** The WhatsApp link is kept in this browser: the code is public, so it can't live there. */
 const LINK_KEY = "hub-whatsapp-link";
 export const WHATSAPP = "https://chat.whatsapp.com/";
-export const INVITE_HINT = "Opens your email app with their onboarding email filled in";
+/** A WhatsApp group link and nothing else (it ends up as a button in an email). */
+export const WHATSAPP_RE = /^https:\/\/chat\.whatsapp\.com\/[\w?=&%-]{10,120}$/;
+/** People emailed per request: small, so each request finishes well within the time limit. */
+export const INVITE_BATCH = 5;
+export interface InviteResult {
+  id: string; // codesprintlabs.com user id
+  status: "sent" | "failed" | "not_allowed"; // not_allowed = no approved internship, or blocked
+}
 
 export function savedLink() {
   try {
@@ -24,7 +31,7 @@ export function saveLink(link: string) {
 
 /** The email for one person (their name and internship), or for a group. */
 export function buildInvite(person: Person | undefined, link: string) {
-  const whatsapp = link.trim().startsWith(WHATSAPP) ? link.trim() : "";
+  const whatsapp = WHATSAPP_RE.test(link.trim()) ? link.trim() : "";
   return inviteEmail({ name: person?.name, internship: person?.enrollments.find(isLive)?.internship, whatsapp });
 }
 
@@ -57,11 +64,4 @@ export function openMail(emails: string[], mail: ReturnType<typeof inviteEmail>,
     a.rel = "noreferrer";
   }
   a.click();
-}
-
-/** One-click invite. Calls `setup` instead when the WhatsApp link hasn't been entered in this browser yet. */
-export function invitePerson(person: Person, setup: () => void) {
-  const link = savedLink();
-  if (link.startsWith(WHATSAPP)) openMail([person.email], buildInvite(person, link), "to");
-  else setup();
 }

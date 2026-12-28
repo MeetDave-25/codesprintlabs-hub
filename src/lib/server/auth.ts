@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
@@ -28,13 +29,41 @@ export async function clearSessionCookie() {
   (await cookies()).delete(SESSION_COOKIE);
 }
 
+/** Set while a GET is answered (see handle). */
+const reading = new AsyncLocalStorage<true>();
+const RECENT_MS = 5000;
+const recentUsers = new Map<string, { at: number; user: Promise<Profile | null> }>();
+
+/** Someone's role, status or name was changed here: the next request reads it again. */
+export const forgetUser = (id: string) => recentUsers.delete(id);
+
 /**
- * The logged-in user, freshly loaded (so role / status changes apply immediately).
- * Accounts linked to codesprintlabs.com are re-checked against the website every few minutes.
+ * The logged-in user. Opening a page asks for several things at once, so for reads the answer is
+ * reused for 5 seconds; every change (POST, PUT, PATCH, DELETE) checks role and status right then.
  */
 export async function currentUser(): Promise<Profile | null> {
   const id = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!id) return null;
+  if (!reading.getStore()) return loadUser(id);
+  const now = Date.now();
+  const recent = recentUsers.get(id);
+  if (recent && now - recent.at < RECENT_MS) return recent.user;
+  const user = loadUser(id);
+  if (recentUsers.size > 500) recentUsers.clear();
+  recentUsers.set(id, { at: now, user });
+  // Only approved people are worth remembering; anyone else is checked every time.
+  const forget = () => {
+    if (recentUsers.get(id)?.user === user) recentUsers.delete(id);
+  };
+  user.then((u) => u?.status !== "approved" && forget(), forget);
+  return user;
+}
+
+/**
+ * The user, freshly loaded (so role / status changes apply immediately).
+ * Accounts linked to codesprintlabs.com are re-checked against the website every few minutes.
+ */
+async function loadUser(id: string): Promise<Profile | null> {
   const rows = await db().query(
     `select ${USER_COLUMNS}, main_user_id::text as main_user_id, main_checked_at from users where id = $1`,
     [id],
@@ -85,7 +114,8 @@ export async function requireAdmin(): Promise<Profile> {
 export function handle<A extends unknown[]>(fn: (...args: A) => Promise<unknown>) {
   return async (...args: A) => {
     try {
-      const result = await fn(...args);
+      const isRead = args[0] instanceof Request && args[0].method === "GET";
+      const result = await (isRead ? reading.run(true, () => fn(...args)) : fn(...args));
       return result instanceof Response ? result : NextResponse.json(result ?? { ok: true });
     } catch (err) {
       unstable_rethrow(err); // let Next.js handle its own control-flow errors (prerender bailout etc.)

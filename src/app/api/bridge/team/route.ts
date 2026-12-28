@@ -13,7 +13,7 @@ import { loadPoints } from "@/lib/server/website-work";
 export const GET = handle(async (req: Request) => {
   const me = await requireWebsiteUser(req);
   const [game, kudos, team, users, points] = await Promise.all([
-    loadGame(me),
+    loadGame(me, Infinity), // the website has no live updates: always worked out fresh
     listKudos(),
     listWebsiteTeam(),
     db()`select id, full_name, avatar_color, main_user_id::text as main_id from users where status = 'approved'`,

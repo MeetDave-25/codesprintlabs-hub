@@ -265,9 +265,30 @@ create trigger messages_notify after insert or update on messages
 -- Row-level on purpose: a statement that changes nothing (e.g. "finish due sprints" when none
 -- are due, run on every heartbeat) must not wake every open app. Postgres sends one notice per
 -- transaction even when many rows change (identical payloads are merged).
+-- "u" says whose data changed, so interns' hubs aren't told to reload for other people's reports and tasks.
 create or replace function notify_kind() returns trigger language plpgsql as $$
+declare
+  a jsonb := to_jsonb(old);
+  b jsonb := to_jsonb(new);
+  who jsonb := '[]';
+  ev jsonb := jsonb_build_object('t', tg_argv[0]);
 begin
-  perform pg_notify('hub_events', json_build_object('t', tg_argv[0])::text);
+  if tg_table_name = 'channels' and coalesce(b, a) ->> 'is_dm' = 'true' then
+    return null; -- a direct message: channel_members tells the two people in it
+  elsif tg_table_name = 'tasks' then
+    who := jsonb_build_array(a -> 'assignee_id', a -> 'created_by', b -> 'assignee_id', b -> 'created_by');
+  elsif tg_table_name = 'kudos' then
+    who := jsonb_build_array(coalesce(b, a) -> 'from_user', coalesce(b, a) -> 'to_user');
+  elsif tg_table_name = 'report_comments' then
+    who := jsonb_build_array((select user_id from daily_reports where id = (coalesce(b, a) ->> 'report_id')::uuid));
+    if who = '[null]' then return null; end if; -- the whole report was deleted, which is announced already
+    ev := ev || '{"xp": false}';
+  elsif tg_table_name in ('daily_reports', 'sprints', 'channel_members') then
+    who := jsonb_build_array(coalesce(b, a) -> 'user_id');
+  end if;
+  who := (select jsonb_agg(distinct x) from jsonb_array_elements(who) x where x <> 'null');
+  if who is not null then ev := ev || jsonb_build_object('u', who); end if;
+  perform pg_notify('hub_events', ev::text);
   return null;
 end $$;
 

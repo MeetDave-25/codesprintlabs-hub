@@ -142,6 +142,19 @@ export async function listWebsiteTeam(): Promise<{ id: string; name: string; tit
   return rows as { id: string; name: string; title: string }[];
 }
 
+/** Of these website accounts, the active ones with an approved internship: the only people we may invite. */
+export async function findInvitees(ids: string[]): Promise<{ id: string; name: string; email: string; internship: string }[]> {
+  const rows = await mainDb()`
+    select distinct on (u.id) u.id::text as id, coalesce(u.name, '') as name, u.email,
+           coalesce(nullif(e."internshipTitle", ''), i.title, '') as internship
+    from users u
+    join enrollment_requests e on e."userId" = u.id::text and e.status = 'approved' and coalesce(e."withdrawalStatus", '') <> 'approved'
+    left join internships i on i.id::text = e."internshipId"
+    where u.id::text = any(${ids}) and coalesce(u.status, 'active') = 'active' and coalesce(u.email, '') <> ''
+    order by u.id, e.created_at desc`;
+  return rows as { id: string; name: string; email: string; internship: string }[];
+}
+
 export interface WebsiteEnrollment {
   id: string;
   user_id: string;

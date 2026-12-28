@@ -14,6 +14,55 @@ const NO_CACHE = ["/api/sync", "/api/live", "/api/auth"];
 const memory = new Map<string, unknown>();
 const fetchedAt = new Map<string, number>(); // when each path last arrived fresh (this page load)
 
+/** True once a day per `name` + `value` on this device and account (forgotten on sign-out). */
+export function dueToday(name: string, value: string) {
+  const now = `${value}@${new Date().toDateString()}`;
+  if (cached<string>(`once:${name}`) === now) return false;
+  memory.set(`once:${name}`, now);
+  persist(`once:${name}`, now);
+  return true;
+}
+
+/** The live stream is up, so we hear about every change: what we have stays current until it says otherwise. */
+let live = false;
+export function setLiveUp(up: boolean) {
+  live = up;
+  if (!up) fetchedAt.clear();
+}
+export const isLiveUp = () => live;
+
+/** Which answers each kind of change makes old. */
+const AFFECTS: Record<string, string[]> = {
+  tasks: ["/api/tasks"],
+  reports: ["/api/reports"],
+  mySprint: ["/api/sprints", "/api/reports", "/api/tasks"], // tracked time is part of all three
+  sprints: ["/api/sprints", "/api/reports", "/api/tasks"],
+  xp: ["/api/gamification"],
+  kudos: ["/api/kudos"],
+  channels: ["/api/channels"],
+  users: ["/api/users", "/api/gamification", "/api/kudos", "/api/website/enrollments"],
+};
+let newestChange = 0; // server time (ms) of the newest change we know of
+
+/** The live stream said this kind of data changed (at server time `at`): the next `load` asks again. */
+export function outdated(kind: string, at = 0) {
+  newestChange = Math.max(newestChange, at);
+  const hit = (path: string) => (AFFECTS[kind] ?? []).some((p) => path === p || path.startsWith(`${p}?`) || path.startsWith(`${p}/`));
+  // Channel lists only: conversations are kept current message by message.
+  for (const path of fetchedAt.keys()) if (hit(path) && !path.includes("/messages")) fetchedAt.delete(path);
+  // An answer still on its way may be from before the change: don't share it with the next one asking.
+  for (const path of inFlight.keys()) if (hit(path)) inFlight.delete(path);
+}
+/** Sprints count toward XP: next time a page needs the leaderboard, it asks again. */
+export const xpOutdated = (at?: number) => outdated("xp", at);
+
+const LOAD_MS = 5 * 60_000;
+/** GET for a screen: what we have if it's still current (see setLiveUp), otherwise the server's answer. */
+export function load<T>(path: string): Promise<T> {
+  if (live && isFresh(path, LOAD_MS) && memory.has(path)) return Promise.resolve(memory.get(path) as T);
+  return api<T>(path);
+}
+
 const storage = () => (typeof window === "undefined" ? null : window.localStorage);
 
 const inFlight = new Map<string, Promise<unknown>>();
@@ -24,7 +73,9 @@ export function api<T = unknown>(path: string, init?: { method?: string; body?: 
   // Two screens asking for the same thing at the same moment share one request.
   const pending = inFlight.get(path);
   if (pending) return pending as Promise<T>;
-  const p = request<T>(path, method, init).finally(() => inFlight.delete(path));
+  const p: Promise<T> = request<T>(path, method, init).finally(() => {
+    if (inFlight.get(path) === p) inFlight.delete(path);
+  });
   inFlight.set(path, p);
   return p;
 }
@@ -32,7 +83,11 @@ export function api<T = unknown>(path: string, init?: { method?: string; body?: 
 async function request<T>(path: string, method: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const res = await fetch(path, {
     method,
-    headers: init?.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers: {
+      ...(init?.body !== undefined && { "Content-Type": "application/json" }),
+      // The server may answer with a leaderboard up to 45 s old, but not older than this.
+      ...(newestChange && path === "/api/gamification" && { "X-Hub-After": String(newestChange) }),
+    },
     body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
   });
@@ -43,6 +98,11 @@ async function request<T>(path: string, method: string, init?: { method?: string
   }
   if (!res.ok) throw new Error((data as { error?: string }).error ?? `Request failed (${res.status})`);
   if (method === "GET") remember(path, data);
+  // I changed something: ask again for everything (chat keeps itself current).
+  else if (!/^\/api\/(channels\/|messages\/|notifications)/.test(path)) {
+    fetchedAt.clear();
+    newestChange = Math.max(newestChange, Date.parse(res.headers.get("date") ?? "") + 1000 || 0);
+  }
   return data as T;
 }
 
@@ -131,6 +191,7 @@ export function claimApiCache(userId: string) {
 }
 
 export function clearApiCache() {
+  newestChange = 0;
   memory.clear();
   fetchedAt.clear();
   const s = storage();

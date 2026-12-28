@@ -28,16 +28,67 @@ const GAP = (at: string) => `(case when paused_at is null and ${at} - seen_at > 
 const COUNT_GAP = (at: string) => `closed_seconds = closed_seconds + ${GAP(at)},
   app_closed = (app_closed or closed_seconds + ${GAP(at)} > ${APP_CLOSED_MINUTES * 60})`;
 
-/**
- * This person has the hub open right now (called by the live stream every 25 s). Time it was closed
- * is added to their running sprint. Call it before finishDueSprints: that one judges the last gap.
- */
+/** Closes what ran out (`due`), and breaks that lasted too long (`late`). Parts of a "with" query. */
+const CLOSE_DUE = `due as (
+    update sprints set ended_at = ${ENDS_AT}, minutes = planned_minutes, ${COUNT_GAP(ENDS_AT)}
+    where ended_at is null and paused_at is null and ${ENDS_AT} <= now()
+    returning user_id, label, minutes, app_closed
+  ), late as (
+    update sprints set ended_at = paused_at, paused_at = null
+    where ended_at is null and paused_at < now() - interval '${MAX_BREAK_HOURS} hours' returning id
+  ), late_breaks as (
+    update sprint_breaks b set ended_at = now() from late where b.sprint_id = late.id and b.ended_at is null
+  )`;
+
+/** These people ($1) have the hub open right now. Time it was closed is added to their running sprint. */
+const SEEN = `update sprints set ${COUNT_GAP("now()")}, seen_at = now()
+  where user_id = any($1::uuid[]) and ended_at is null and paused_at is null and ${ENDS_AT} > now()
+    and seen_at < now() - interval '15 seconds'`; // several tabs or devices: one write is enough
+
+/** For hubs without the live stream (that one uses hubBeat). */
 export async function sprintSeen(userId: string) {
-  await db().query(
-    `update sprints set ${COUNT_GAP("now()")}, seen_at = now()
-     where user_id = $1 and ended_at is null and paused_at is null and ${ENDS_AT} > now()
-       and seen_at < now() - interval '15 seconds'`, // several tabs or devices: one write is enough
-    [userId],
+  await db().query(SEEN, [[userId]]);
+}
+
+/**
+ * The live stream's heartbeat, in one query for everyone connected to this server (`ids`): they are here
+ * (presence and running sprints), and sprints that ran out are closed. SEEN and CLOSE_DUE never touch the
+ * same sprint: one is for those with time left, the other for those without.
+ * Returns who is online, which of `ids` may still use the hub, and in how many seconds the next sprint ends.
+ */
+export async function hubBeat(ids: string[], query: (text: string, params: unknown[]) => Promise<Record<string, unknown>[]>) {
+  const [r] = await query(
+    `with people as (select id, role from users where id = any($1::uuid[]) and status = 'approved'),
+     up as (
+       insert into presence (user_id, last_seen) select id, now() from people
+       on conflict (user_id) do update set last_seen = now()
+     ),
+     seen as (${SEEN}),
+     ${CLOSE_DUE}
+     select (select coalesce(json_agg(json_build_object('id', id, 'role', role)), '[]') from people) as people,
+            (select coalesce(json_agg(x.id), '[]') from (
+               select id from people union select user_id from presence where last_seen > now() - interval '70 seconds') x) as online,
+            (select coalesce(json_agg(due), '[]') from due) as done,
+            (select extract(epoch from min(${ENDS_AT}) - now())::float8 from sprints
+             where ended_at is null and paused_at is null and ${ENDS_AT} > now()) as next_due`,
+    [ids],
+  );
+  await tellOwners(r.done as Done[]);
+  return {
+    people: r.people as { id: string; role: string }[],
+    online: r.online as string[],
+    nextDue: r.next_due as number | null,
+  };
+}
+
+/** Everyone sprinting (or on a break) right now, with break reasons: use sprintFor before showing it to someone. */
+export function runningSprints() {
+  return db().query(
+    `select ${SPRINT_COLUMNS},
+            case when paused_at is null then extract(epoch from ${ENDS_AT} - now())::float8 end as due_in,
+            case when paused_at is not null then
+              (select b.reason from sprint_breaks b where b.user_id = sprints.user_id and b.ended_at is null) end as break_reason
+     from sprints where ended_at is null and (paused_at is not null or ${ENDS_AT} > now()) order by started_at`,
   );
 }
 
@@ -94,26 +145,21 @@ export async function resumeSprint(userId: string) {
   return rows[0] ?? null;
 }
 
+/** The reason for a break is for the person themself, mentors and admins. */
+export function sprintFor(s: Record<string, unknown>, v: { id: string; staff: boolean }) {
+  return v.staff || s.user_id === v.id ? s : { ...s, break_reason: null };
+}
+
+type Done = { user_id: string; label: string; minutes: number; app_closed: boolean };
+const tellOwners = (done: Done[]) =>
+  Promise.all(done.map((s) => safely(() => notifySprintDone(s.user_id, s.label, s.minutes, s.app_closed))()));
+
 /**
  * Close sprints whose planned time ran out (full time counts) and tell their owners.
  * Sprints left on a break for too long end too, with the time worked before it.
  */
 export async function finishDueSprints() {
-  const [done] = await Promise.all([
-    db().query(
-      `update sprints set ended_at = ${ENDS_AT}, minutes = planned_minutes, ${COUNT_GAP(ENDS_AT)}
-       where ended_at is null and paused_at is null and ${ENDS_AT} <= now()
-       returning user_id, label, minutes, app_closed`,
-    ),
-    db().query(
-      `with s as (
-         update sprints set ended_at = paused_at, paused_at = null
-         where ended_at is null and paused_at < now() - make_interval(hours => $1) returning id
-       )
-       update sprint_breaks b set ended_at = now() from s where b.sprint_id = s.id and b.ended_at is null`,
-      [MAX_BREAK_HOURS],
-    ),
-  ]);
-  await Promise.all(done.map((s) => safely(() => notifySprintDone(s.user_id, s.label, s.minutes, s.app_closed))()));
+  const done = await db().query(`with ${CLOSE_DUE} select * from due`);
+  await tellOwners(done as Done[]);
   return done.length;
 }

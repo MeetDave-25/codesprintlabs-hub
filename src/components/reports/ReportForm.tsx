@@ -4,7 +4,7 @@ import { CircleCheck, CircleDashed, CircleSlash, Minus, OctagonAlert, Plus, Stic
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
 import { minutesLabel } from "@/components/sprint/Sprint";
-import { api } from "@/lib/api-client";
+import { load } from "@/lib/api-client";
 import { CONFIDENCE, MOODS } from "@/lib/gamify";
 import type { Task } from "@/lib/types";
 import { cn, formatDate, toList } from "@/lib/utils";
@@ -96,7 +96,7 @@ export function ReportForm({
   const [tracked, setTracked] = useState<{ minutes: number; labels: string[] } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    api<{ tracked: { minutes: number; labels: string[] } }>(`/api/sprints?date=${form.report_date}`)
+    load<{ tracked: { minutes: number; labels: string[] } }>(`/api/sprints?date=${form.report_date}`)
       .then((r) => {
         if (cancelled) return;
         setTracked(r.tracked);
@@ -108,7 +108,7 @@ export function ReportForm({
     return () => {
       cancelled = true;
     };
-  }, [form.report_date, live.sprints, setForm]);
+  }, [form.report_date, live.mySprint, setForm]);
   const trackedHours = tracked ? Math.floor(tracked.minutes / 15) / 4 : 0;
   // Hours without the focus timer count too; they just need a short note (15 min of slack).
   const extra = tracked ? Math.max(0, hours - tracked.minutes / 60) : 0;

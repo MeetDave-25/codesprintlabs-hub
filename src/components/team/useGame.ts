@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useHub } from "@/components/hub/HubContext";
-import { api, cached } from "@/lib/api-client";
+import { api, cached, isFresh, load } from "@/lib/api-client";
 import type { PlayerStats } from "@/lib/gamify";
 import type { Kudos } from "@/lib/types";
 import type { PointsRow } from "@/lib/work";
@@ -23,30 +23,30 @@ export function useGame() {
   const [game, setGame] = useState<Game | null>(() => cached<Game>("/api/gamification") ?? null);
   useEffect(() => {
     let cancelled = false;
-    api<Game>("/api/gamification").then((g) => !cancelled && setGame(g)).catch(() => {});
+    load<Game>("/api/gamification").then((g) => !cancelled && setGame(g)).catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [live.reports, live.kudos]);
+  }, [live.xp]);
   return game;
 }
 
-/** Task points from codesprintlabs.com. "error" when they can't be loaded. Fresh each time the hub is opened again. */
+/** Task points from codesprintlabs.com. "error" when they can't be loaded. Checked again on coming back to the hub, at most once in 5 minutes. */
 export function usePoints() {
   const [points, setPoints] = useState<PointsRow[] | "error" | null>(() => cached<{ points: PointsRow[] }>("/api/points")?.points ?? null);
   useEffect(() => {
     let cancelled = false;
-    const load = () => {
-      if (document.visibilityState !== "visible") return;
+    const refresh = () => {
+      if (document.visibilityState !== "visible" || isFresh("/api/points", 5 * 60_000)) return;
       api<{ points: PointsRow[] }>("/api/points")
         .then((r) => !cancelled && setPoints(r.points))
         .catch(() => !cancelled && setPoints((p) => p ?? "error"));
     };
-    load();
-    document.addEventListener("visibilitychange", load);
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       cancelled = true;
-      document.removeEventListener("visibilitychange", load);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
   return points;
@@ -59,7 +59,7 @@ export function useKudos(userId?: string) {
   const [kudos, setKudos] = useState<Kudos[] | null>(() => cached<{ kudos: Kudos[] }>(url)?.kudos ?? null);
   useEffect(() => {
     let cancelled = false;
-    api<{ kudos: Kudos[] }>(url)
+    load<{ kudos: Kudos[] }>(url)
       .then((r) => !cancelled && setKudos(r.kudos))
       .catch(() => {});
     return () => {

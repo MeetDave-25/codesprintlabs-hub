@@ -8,7 +8,7 @@ import { TaskCard } from "@/components/tasks/TaskCard";
 import { TaskSheet } from "@/components/tasks/TaskSheet";
 import { clock, remaining, useSprint } from "@/components/sprint/Sprint";
 import { PageHeader, Sheet, Spinner, STATUS_META } from "@/components/ui";
-import { api, cached } from "@/lib/api-client";
+import { api, cached, load } from "@/lib/api-client";
 import type { Task, TaskStatus } from "@/lib/types";
 import { cn, localDate } from "@/lib/utils";
 
@@ -31,7 +31,7 @@ export default function TasksPage() {
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    api<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks));
+    load<{ tasks: Task[] }>("/api/tasks").then((r) => setTasks(r.tasks));
   }, [live.tasks]); // re-fetch whenever anyone changes a task
 
   useEffect(() => () => clearTimeout(undoTimer.current), []);
